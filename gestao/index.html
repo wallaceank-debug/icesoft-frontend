@@ -161,6 +161,10 @@
             <button class="tab-btn" onclick="abrirAba('aba-insumos', this); carregarInsumos().then(() => alternarAbaInsumos('cadastro'));" style="display: inline-flex; align-items: center; gap: 6px;">
                 <span class="material-symbols-outlined" style="font-size: 1.2rem;">kitchen</span> 3. Matérias-Primas
             </button>
+            <!-- 👇 NOVO: Aba do Gerador de Cardápio para WhatsApp -->
+            <button class="tab-btn" onclick="abrirAba('aba-whatsapp', this); renderizarGeradorWhatsApp();" style="display: inline-flex; align-items: center; gap: 6px;">
+                <span class="material-symbols-outlined" style="font-size: 1.2rem; color: #25D366;">chat</span> 4. Cardápio WhatsApp
+            </button>
         </div>
 
         <main class="gestao-container">
@@ -284,6 +288,63 @@
                     </div>
                 </div>
 
+            </section>
+
+            <!-- 👇 NOVA: ABA GERADOR DE CARDÁPIO ESCRITO PARA WHATSAPP -->
+            <section id="aba-whatsapp" class="tab-content">
+                <div style="background: #e8f5e9; border-left: 4px solid #25D366; padding: 14px 16px; border-radius: 8px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <h3 style="margin: 0 0 4px 0; color: #1b5e20; font-size: 1.05rem;">💬 Gerador de Cardápio para WhatsApp</h3>
+                        <p style="margin: 0; font-size: 0.85rem; color: #2e7d32;">Marque os produtos que o cliente pediu para ver. Itens desativados, esgotados ou adicionais pausados são escondidos automaticamente.</p>
+                    </div>
+                    <span id="zap-resumo-ocultos" style="font-size: 0.8rem; background: #ffffff; color: #555; padding: 6px 12px; border-radius: 20px; border: 1px solid #c8e6c9; font-weight: 600;"></span>
+                </div>
+
+                <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+                    
+                    <!-- COLUNA ESQUERDA: CAIXAS DE SELEÇÃO DOS PRODUTOS DISPONÍVEIS -->
+                    <div style="flex: 1.1; min-width: 310px; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 15px;">
+                        <div style="display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
+                            <input type="search" id="filtro-zap-produtos" oninput="renderizarGeradorWhatsApp()" placeholder="🔍 Buscar produto ou categoria (Ex: Açaí, Milk Shake)..." class="input-padrao" style="flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 8px; border: 1px solid #ddd; background: #f9f9f9; outline: none; font-family: 'Poppins', sans-serif;">
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" onclick="selecionarTodosZap(true)" class="btn-topo-clean" style="font-size: 0.8rem; padding: 6px 10px;">☑️ Marcar Visíveis</button>
+                                <button type="button" onclick="selecionarTodosZap(false)" class="btn-topo-clean" style="font-size: 0.8rem; padding: 6px 10px;">⬜ Limpar</button>
+                            </div>
+                            <span id="zap-contador-selecionados" style="font-size: 0.85rem; font-weight: 700; color: #00838f;">0 selecionados</span>
+                        </div>
+
+                        <div id="lista-produtos-whatsapp" style="max-height: 540px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px;">
+                            <p style="text-align: center; color: #999; padding: 20px;">Carregando produtos disponíveis...</p>
+                        </div>
+                    </div>
+
+                    <!-- COLUNA DIREITA: TEXTO PRONTO PARA COPIAR E COLAR -->
+                    <div style="flex: 1; min-width: 310px; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 15px; position: sticky; top: 15px;">
+                        <h3 style="margin: 0 0 12px 0; color: #333; font-size: 1rem;">📱 Texto Pronto para Enviar</h3>
+
+                        <div style="background: #f8f9fa; border: 1px dashed #ccc; border-radius: 8px; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px;">
+                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; color: #333;">
+                                <input type="checkbox" id="zap-incluir-adicionais" checked onchange="gerarTextoWhatsApp()" style="width: 17px; height: 17px; accent-color: #25D366;">
+                                Incluir adicionais e complementos disponíveis
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; color: #333;">
+                                <input type="checkbox" id="zap-agrupar-categoria" checked onchange="gerarTextoWhatsApp()" style="width: 17px; height: 17px; accent-color: #25D366;">
+                                Agrupar por categoria (não repete adicionais entre tamanhos)
+                            </label>
+                            <input type="text" id="zap-aviso-topo" oninput="gerarTextoWhatsApp()" placeholder="Aviso opcional no topo (Ex: FORA A CALDA PODE ATÉ 3X COMPLEMENTOS)" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #ddd; font-family: 'Poppins', sans-serif; font-size: 0.82rem; box-sizing: border-box;">
+                        </div>
+
+                        <textarea id="zap-texto-gerado" rows="18" placeholder="Marque os produtos na lista ao lado para montar o cardápio automaticamente..." style="width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #ccc; font-family: monospace; font-size: 0.9rem; line-height: 1.45; resize: vertical; box-sizing: border-box; background: #fcfcfc; color: #222;"></textarea>
+
+                        <button type="button" id="btn-copiar-zap" onclick="copiarTextoWhatsApp()" style="width: 100%; margin-top: 12px; padding: 14px; background: #25D366; color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 8px; box-shadow: 0 4px 10px rgba(37, 211, 102, 0.25); transition: 0.2s;">
+                            <span class="material-symbols-outlined">content_copy</span> Copiar Texto para WhatsApp
+                        </button>
+                    </div>
+
+                </div>
             </section>
         </main>
 

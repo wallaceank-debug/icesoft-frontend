@@ -51,6 +51,9 @@ async function carregarTudo() {
         renderizarProdutos(termoAtualProdutos);
         renderizarGrupos(termoAtualGrupos);
         preencherSelectCategorias();
+        if (typeof renderizarGeradorWhatsApp === 'function') {
+            renderizarGeradorWhatsApp();
+        }
         
         function filtrarGruposGestao() {
             const termo = document.getElementById('filtro-grupos-gestao').value;
@@ -2338,4 +2341,412 @@ function renderizarItensCombo() {
         });
     }
     document.getElementById('prod-combo-json').value = JSON.stringify(comboItensTemporario);
+}
+
+// ==========================================
+// 💬 GERADOR DE CARDÁPIO ESCRITO PARA WHATSAPP
+// ==========================================
+let produtosSelecionadosZap = [];
+
+function escaparHtmlZap(texto) {
+    return String(texto || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function formatarMoedaZap(valor) {
+    return 'R$ ' + Number(valor || 0).toFixed(2).replace('.', ',');
+}
+
+function obterGruposIdsProdutoZap(p) {
+    let ids = [];
+    if (Array.isArray(p.grupos_ids)) {
+        ids = p.grupos_ids;
+    } else if (typeof p.grupos_ids === 'string') {
+        try { ids = JSON.parse(p.grupos_ids); } catch (e) { ids = []; }
+    }
+    return Array.isArray(ids) ? ids.map(Number).filter(n => !isNaN(n)) : [];
+}
+
+function obterItensAtivosDoGrupoZap(grupo) {
+    if (!grupo || grupo.ativo === false) return [];
+    let itens = grupo.itens;
+    if (typeof itens === 'string') {
+        try { itens = JSON.parse(itens); } catch (e) { itens = []; }
+    }
+    if (!Array.isArray(itens)) return [];
+    return itens.filter(item => item && item.ativo !== false);
+}
+
+function produtoDisponivelNoCardapioZap(p) {
+    // 1. Esconde produtos desativados
+    if (p.ativo === false) return false;
+
+    // 2. Esconde produtos controlados que estão com estoque zerado
+    if (p.controlar_estoque === true && (Number(p.estoque) || 0) <= 0) return false;
+
+    // 3. Esconde produtos de categorias marcadas como "Só PDV"
+    const catObj = (listaCategorias || []).find(c => c.nome === p.categoria);
+    if (catObj && catObj.mostrar_cardapio === false) return false;
+
+    return true;
+}
+
+function calcularPrecoAtualZap(p) {
+    const precoBase = Number(p.preco) || 0;
+    const tipo = p.tipo_promocao || 'nenhuma';
+    const valorPromo = Number(p.valor_promocao) || 0;
+
+    if (tipo === 'nenhuma' || valorPromo <= 0) {
+        return { precoFinal: precoBase, precoOriginal: precoBase, emPromo: false };
+    }
+
+    const agora = new Date();
+    // Verifica dias da semana da promoção (se estiver configurado)
+    if (p.promo_dias && String(p.promo_dias).trim() !== '') {
+        const dias = String(p.promo_dias).split(',').map(d => d.trim());
+        if (!dias.includes(String(agora.getDay()))) {
+            return { precoFinal: precoBase, precoOriginal: precoBase, emPromo: false };
+        }
+    }
+
+    // Verifica horário da promoção (se estiver configurado)
+    if (p.promo_inicio && p.promo_fim) {
+        const horaAtual = String(agora.getHours()).padStart(2, '0') + ':' + String(agora.getMinutes()).padStart(2, '0');
+        const dentroHorario = p.promo_fim < p.promo_inicio
+            ? (horaAtual >= p.promo_inicio || horaAtual <= p.promo_fim)
+            : (horaAtual >= p.promo_inicio && horaAtual <= p.promo_fim);
+        if (!dentroHorario) {
+            return { precoFinal: precoBase, precoOriginal: precoBase, emPromo: false };
+        }
+    }
+
+    let precoFinal = precoBase;
+    if (tipo === 'porcentagem') {
+        precoFinal = Math.max(0, precoBase - (precoBase * valorPromo / 100));
+    } else if (tipo === 'fixo') {
+        precoFinal = Math.max(0, precoBase - valorPromo);
+    }
+
+    return {
+        precoFinal,
+        precoOriginal: precoBase,
+        emPromo: precoFinal < precoBase
+    };
+}
+
+function renderizarGeradorWhatsApp() {
+    const container = document.getElementById('lista-produtos-whatsapp');
+    if (!container) return;
+
+    const produtosDisponiveis = (listaProdutos || []).filter(produtoDisponivelNoCardapioZap);
+    const totalOcultos = (listaProdutos || []).length - produtosDisponiveis.length;
+
+    // Remove da seleção qualquer produto que tenha sido desativado ou esgotado
+    const idsDisponiveis = new Set(produtosDisponiveis.map(p => Number(p.id)));
+    produtosSelecionadosZap = produtosSelecionadosZap.filter(id => idsDisponiveis.has(Number(id)));
+
+    const badgeOcultos = document.getElementById('zap-resumo-ocultos');
+    if (badgeOcultos) {
+        badgeOcultos.innerText = totalOcultos > 0
+            ? `🔒 ${totalOcultos} item(ns) inativo(s)/esgotado(s) oculto(s)`
+            : `✅ Todos os itens do cardápio ativos`;
+    }
+
+    const inputBusca = document.getElementById('filtro-zap-produtos');
+    const termo = (inputBusca ? inputBusca.value : '')
+        .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+    const filtrados = produtosDisponiveis.filter(p => {
+        if (!termo) return true;
+        const nome = (p.nome || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const cat = (p.categoria || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        return nome.includes(termo) || cat.includes(termo);
+    });
+
+    if (filtrados.length === 0) {
+        container.innerHTML = '<p style="text-align:center; color:#999; padding: 20px;">Nenhum produto disponível encontrado.</p>';
+        atualizarContadorEGerarZap();
+        return;
+    }
+
+    // Organiza seguindo a ordem das categorias ativas do cardápio
+    const categoriasVisiveis = (listaCategorias || []).filter(c => c.mostrar_cardapio !== false);
+    const nomesCategoriasVisiveis = categoriasVisiveis.map(c => c.nome);
+    const blocos = [];
+
+    categoriasVisiveis.forEach(cat => {
+        const itensCat = filtrados.filter(p => p.categoria === cat.nome);
+        if (itensCat.length > 0) {
+            blocos.push({ nome: cat.nome, produtos: itensCat });
+        }
+    });
+
+    const semCategoria = filtrados.filter(p => !p.categoria || !nomesCategoriasVisiveis.includes(p.categoria));
+    if (semCategoria.length > 0) {
+        blocos.push({ nome: 'Outros', produtos: semCategoria });
+    }
+
+    let html = '';
+    blocos.forEach(bloco => {
+        const idsBloco = bloco.produtos.map(p => Number(p.id));
+        const todosMarcados = idsBloco.every(id => produtosSelecionadosZap.includes(id));
+        const catEncoded = encodeURIComponent(bloco.nome);
+
+        let itensHtml = '';
+        bloco.produtos.forEach(p => {
+            const marcado = produtosSelecionadosZap.includes(Number(p.id));
+            const infoPreco = calcularPrecoAtualZap(p);
+            const precoHtml = infoPreco.emPromo
+                ? `<span style="text-decoration:line-through; color:#999; font-size:0.78rem; margin-right:4px;">${formatarMoedaZap(infoPreco.precoOriginal)}</span><strong style="color:#ff4081;">${formatarMoedaZap(infoPreco.precoFinal)}</strong>`
+                : `<strong style="color:#2e7d32;">${formatarMoedaZap(infoPreco.precoFinal)}</strong>`;
+
+            // Conta quantos grupos de adicionais ATIVOS e com itens ativos este produto tem
+            const gruposIds = obterGruposIdsProdutoZap(p);
+            const qtdGruposAtivos = gruposIds.filter(gId => {
+                const g = (listaGrupos || []).find(x => Number(x.id) === Number(gId));
+                return obterItensAtivosDoGrupoZap(g).length > 0;
+            }).length;
+
+            const badgeAdic = qtdGruposAtivos > 0
+                ? `<span style="font-size:0.72rem; background:#e0f7fa; color:#00838f; padding:2px 7px; border-radius:10px; margin-left:6px;">+ ${qtdGruposAtivos} grupo(s)</span>`
+                : '';
+
+            itensHtml += `
+                <label style="display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-bottom:1px solid #f0f0f0; cursor:pointer; background:${marcado ? '#f1f8e9' : '#fff'}; transition:0.15s;">
+                    <div style="display:flex; align-items:center; gap:10px; flex:1;">
+                        <input type="checkbox" class="check-prod-zap" data-cat="${catEncoded}" value="${p.id}" ${marcado ? 'checked' : ''} onchange="toggleProdutoZap(${p.id}, this.checked)" style="width:18px; height:18px; accent-color:#25D366; cursor:pointer;">
+                        <span style="color:#333; font-weight:500; font-size:0.92rem;">${escaparHtmlZap(p.emoji || '')} ${escaparHtmlZap(p.nome)} ${badgeAdic}</span>
+                    </div>
+                    <div style="font-size:0.88rem; white-space:nowrap; margin-left:10px;">${precoHtml}</div>
+                </label>
+            `;
+        });
+
+        html += `
+            <div style="border:1px solid #e0e0e0; border-radius:8px; overflow:hidden;">
+                <label style="display:flex; justify-content:space-between; align-items:center; background:#f1f5f9; padding:10px 12px; cursor:pointer; border-bottom:1px solid #e2e8f0;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <input type="checkbox" ${todosMarcados ? 'checked' : ''} onchange="toggleCategoriaZap('${catEncoded}', this.checked)" style="width:18px; height:18px; accent-color:#00bcd4; cursor:pointer;">
+                        <strong style="color:#334155; font-size:0.95rem;">${escaparHtmlZap(bloco.nome)}</strong>
+                    </div>
+                    <span style="font-size:0.75rem; color:#64748b;">Marcar categoria (${bloco.produtos.length})</span>
+                </label>
+                <div>${itensHtml}</div>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html;
+    atualizarContadorEGerarZap();
+}
+
+function toggleProdutoZap(idProduto, marcado) {
+    const idNum = Number(idProduto);
+    if (marcado) {
+        if (!produtosSelecionadosZap.includes(idNum)) produtosSelecionadosZap.push(idNum);
+    } else {
+        produtosSelecionadosZap = produtosSelecionadosZap.filter(id => id !== idNum);
+    }
+    renderizarGeradorWhatsApp();
+}
+
+function toggleCategoriaZap(catEncoded, marcado) {
+    const checkboxes = document.querySelectorAll(`.check-prod-zap[data-cat="${catEncoded}"]`);
+    checkboxes.forEach(cb => {
+        const idNum = Number(cb.value);
+        if (marcado) {
+            if (!produtosSelecionadosZap.includes(idNum)) produtosSelecionadosZap.push(idNum);
+        } else {
+            produtosSelecionadosZap = produtosSelecionadosZap.filter(id => id !== idNum);
+        }
+    });
+    renderizarGeradorWhatsApp();
+}
+
+function selecionarTodosZap(marcar) {
+    if (!marcar) {
+        produtosSelecionadosZap = [];
+    } else {
+        document.querySelectorAll('.check-prod-zap').forEach(cb => {
+            const idNum = Number(cb.value);
+            if (!produtosSelecionadosZap.includes(idNum)) produtosSelecionadosZap.push(idNum);
+        });
+    }
+    renderizarGeradorWhatsApp();
+}
+
+function atualizarContadorEGerarZap() {
+    const contador = document.getElementById('zap-contador-selecionados');
+    if (contador) {
+        const qtd = produtosSelecionadosZap.length;
+        contador.innerText = `${qtd} ${qtd === 1 ? 'selecionado' : 'selecionados'}`;
+    }
+    gerarTextoWhatsApp();
+}
+
+function formatarGrupoAdicionaisZap(grupo) {
+    const itensAtivos = obterItensAtivosDoGrupoZap(grupo);
+    if (itensAtivos.length === 0) return '';
+
+    let bloco = `*${grupo.nome.trim().toUpperCase()}:*\n`;
+    itensAtivos.forEach(item => {
+        const precoNormal = Number(item.preco) || 0;
+        const emPromo = item.em_promocao === true && item.preco_promocional !== undefined && item.preco_promocional !== null && item.preco_promocional !== '';
+        const precoPromo = emPromo ? Number(item.preco_promocional) : precoNormal;
+
+        if (emPromo && precoPromo < precoNormal) {
+            if (precoPromo <= 0) {
+                bloco += `- ${item.nome} - ~${formatarMoedaZap(precoNormal)}~ *Grátis*\n`;
+            } else {
+                bloco += `- ${item.nome} - ~${formatarMoedaZap(precoNormal)}~ *${formatarMoedaZap(precoPromo)}*\n`;
+            }
+        } else if (precoNormal > 0) {
+            bloco += `- ${item.nome} - *${formatarMoedaZap(precoNormal)}*\n`;
+        } else {
+            bloco += `- ${item.nome}\n`;
+        }
+    });
+
+    return bloco;
+}
+
+function gerarTextoWhatsApp() {
+    const textarea = document.getElementById('zap-texto-gerado');
+    if (!textarea) return;
+
+    const selecionados = (listaProdutos || []).filter(p =>
+        produtosSelecionadosZap.includes(Number(p.id)) && produtoDisponivelNoCardapioZap(p)
+    );
+
+    if (selecionados.length === 0) {
+        textarea.value = '';
+        return;
+    }
+
+    const incluirAdicionais = document.getElementById('zap-incluir-adicionais')?.checked !== false;
+    const agruparPorCategoria = document.getElementById('zap-agrupar-categoria')?.checked !== false;
+    const avisoTopo = (document.getElementById('zap-aviso-topo')?.value || '').trim();
+
+    const formatarLinhaProduto = (p) => {
+        const info = calcularPrecoAtualZap(p);
+        if (info.emPromo) {
+            return `${p.nome} - ~${formatarMoedaZap(info.precoOriginal)}~ *${formatarMoedaZap(info.precoFinal)}*`;
+        }
+        return `${p.nome} - *${formatarMoedaZap(info.precoFinal)}*`;
+    };
+
+    let secoesTexto = [];
+
+    if (agruparPorCategoria) {
+        // Organiza os produtos selecionados por categoria, mantendo a ordem do cardápio
+        const ordemCats = (listaCategorias || []).filter(c => c.mostrar_cardapio !== false).map(c => c.nome);
+        const mapaCategorias = new Map();
+
+        ordemCats.forEach(nomeCat => {
+            const prodsCat = selecionados.filter(p => p.categoria === nomeCat);
+            if (prodsCat.length > 0) mapaCategorias.set(nomeCat, prodsCat);
+        });
+
+        const outros = selecionados.filter(p => !p.categoria || !ordemCats.includes(p.categoria));
+        if (outros.length > 0) mapaCategorias.set('Outros', outros);
+
+        mapaCategorias.forEach((prodsCat, nomeCat) => {
+            let textoCat = `*CARDÁPIO DE ${nomeCat.toUpperCase()}:*\n\n`;
+
+            if (avisoTopo) {
+                textoCat += `> ${avisoTopo.toUpperCase()}\n\n`;
+            }
+
+            prodsCat.forEach(p => {
+                textoCat += `${formatarLinhaProduto(p)}\n`;
+            });
+
+            if (incluirAdicionais) {
+                // Reúne todos os grupos de adicionais ligados a esses produtos sem repetir o mesmo grupo
+                const idsGruposUnicos = [];
+                prodsCat.forEach(p => {
+                    obterGruposIdsProdutoZap(p).forEach(gId => {
+                        if (!idsGruposUnicos.includes(gId)) idsGruposUnicos.push(gId);
+                    });
+                });
+
+                idsGruposUnicos.forEach(gId => {
+                    const grupo = (listaGrupos || []).find(g => Number(g.id) === Number(gId));
+                    const textoGrupo = formatarGrupoAdicionaisZap(grupo);
+                    if (textoGrupo) {
+                        textoCat += `\n${textoGrupo}`;
+                    }
+                });
+            }
+
+            if (avisoTopo && incluirAdicionais) {
+                textoCat += `\n> ${avisoTopo.toUpperCase()}\n`;
+            }
+
+            secoesTexto.push(textoCat.trim());
+        });
+
+        textarea.value = secoesTexto.join('\n\n=========================\n\n');
+    } else {
+        // Modo individual: um bloco separado para cada produto marcado
+        selecionados.forEach(p => {
+            let textoProd = `*${p.nome.toUpperCase()}*\n`;
+            const info = calcularPrecoAtualZap(p);
+            textoProd += info.emPromo
+                ? `Valor: ~${formatarMoedaZap(info.precoOriginal)}~ *${formatarMoedaZap(info.precoFinal)}*\n`
+                : `Valor: *${formatarMoedaZap(info.precoFinal)}*\n`;
+
+            if (avisoTopo) {
+                textoProd += `\n> ${avisoTopo.toUpperCase()}\n`;
+            }
+
+            if (incluirAdicionais) {
+                obterGruposIdsProdutoZap(p).forEach(gId => {
+                    const grupo = (listaGrupos || []).find(g => Number(g.id) === Number(gId));
+                    const textoGrupo = formatarGrupoAdicionaisZap(grupo);
+                    if (textoGrupo) {
+                        textoProd += `\n${textoGrupo}`;
+                    }
+                });
+            }
+
+            secoesTexto.push(textoProd.trim());
+        });
+
+        textarea.value = secoesTexto.join('\n\n=========================\n\n');
+    }
+}
+
+async function copiarTextoWhatsApp() {
+    const textarea = document.getElementById('zap-texto-gerado');
+    const btn = document.getElementById('btn-copiar-zap');
+    if (!textarea || !textarea.value.trim()) {
+        return alert("⚠️ Marque pelo menos um produto antes de copiar!");
+    }
+
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(textarea.value);
+        } else {
+            textarea.select();
+            document.execCommand('copy');
+        }
+
+        if (btn) {
+            const htmlOriginal = btn.innerHTML;
+            btn.style.background = '#1b5e20';
+            btn.innerHTML = '<span class="material-symbols-outlined">check_circle</span> Copiado! Agora é só colar no WhatsApp';
+            setTimeout(() => {
+                btn.style.background = '#25D366';
+                btn.innerHTML = htmlOriginal;
+            }, 2500);
+        }
+    } catch (e) {
+        textarea.select();
+        document.execCommand('copy');
+        alert("✅ Texto copiado para a área de transferência!");
+    }
 }
