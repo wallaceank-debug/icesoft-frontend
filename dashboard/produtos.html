@@ -151,31 +151,48 @@
         </div>
     </div>
 
-    <!-- NOVO: Modal de Lista Completa de Adicionais -->
+    <!-- NOVO: Modal de Lista Completa de Adicionais (Por Categoria / Grupo) -->
     <div id="modal-adicionais" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center; backdrop-filter: blur(3px);">
-        <div style="background: white; width: 90%; max-width: 600px; max-height: 85vh; border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.2);">
+        <div style="background: white; width: 92%; max-width: 780px; max-height: 88vh; border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.2);">
             
-            <div style="padding: 20px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; background: #f8f9fa; border-radius: 12px 12px 0 0;">
+            <div style="padding: 18px 20px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; background: #f8f9fa; border-radius: 12px 12px 0 0;">
                 <h3 style="margin: 0; color: #022344; display: flex; align-items: center; gap: 8px;">
-                    <span class="material-symbols-outlined">extension</span> Ranking Completo de Adicionais
+                    <span class="material-symbols-outlined">extension</span> Ranking de Adicionais por Categoria
                 </h3>
                 <span class="material-symbols-outlined" onclick="fecharModalAdicionais()" style="cursor: pointer; color: #999; transition: 0.2s;" onmouseover="this.style.color='#f44336'" onmouseout="this.style.color='#999'">close</span>
             </div>
 
-            <div style="padding: 20px; overflow-y: auto;">
-                <table style="width: 100%; border-collapse: collapse; text-align: left;">
-                    <thead>
-                        <tr style="background: #f8f9fa; border-bottom: 2px solid #ddd;">
-                            <th style="padding: 12px 10px; color: #555;">Posição</th>
-                            <th style="padding: 12px 10px; color: #555;">Adicional</th>
-                            <th style="padding: 12px 10px; text-align: center; color: #555;">Qtd. Vendida</th>
-                            <th style="padding: 12px 10px; text-align: center; color: #555;">Participação</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tabela-lista-adicionais">
-                        <!-- O JS vai injetar as linhas aqui -->
-                    </tbody>
-                </table>
+            <!-- Barra de Controles: Abas + Filtro + Mostrar Zerados -->
+            <div style="padding: 14px 20px; background: #ffffff; border-bottom: 1px solid #eee; display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button id="aba-modal-grupos" onclick="alternarModoModalAdicionais('grupos')" style="background: #022344; color: white; border: 1px solid #022344; padding: 8px 14px; border-radius: 8px; font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 0.85rem; cursor: pointer;">
+                        📂 Por Grupo de Adicionais
+                    </button>
+                    <button id="aba-modal-categorias" onclick="alternarModoModalAdicionais('categorias')" style="background: white; color: #555; border: 1px solid #ccc; padding: 8px 14px; border-radius: 8px; font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 0.85rem; cursor: pointer;">
+                        🍨 Por Categoria do Cardápio
+                    </button>
+                    <button id="aba-modal-geral" onclick="alternarModoModalAdicionais('geral')" style="background: white; color: #555; border: 1px solid #ccc; padding: 8px 14px; border-radius: 8px; font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 0.85rem; cursor: pointer;">
+                        🏆 Ranking Geral
+                    </button>
+                </div>
+
+                <div id="controles-filtro-modal" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px;">
+                        <label for="filtro-categoria-adicional" style="font-size: 0.85rem; font-weight: 600; color: #555; white-space: nowrap;">Filtrar:</label>
+                        <select id="filtro-categoria-adicional" onchange="renderizarModalAdicionais()" style="flex: 1; padding: 7px 10px; border-radius: 6px; border: 1px solid #ccc; font-family: 'Poppins', sans-serif; font-size: 0.85rem; outline: none;">
+                            <option value="TODAS">Todas</option>
+                        </select>
+                    </div>
+                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.83rem; color: #555; cursor: pointer; user-select: none;">
+                        <input type="checkbox" id="check-mostrar-zerados" checked onchange="renderizarModalAdicionais()" style="cursor: pointer;">
+                        Mostrar itens com 0 vendas (baixo desempenho)
+                    </label>
+                </div>
+            </div>
+
+            <!-- Área Dinâmica onde o JS desenha as tabelas por categoria -->
+            <div id="conteudo-modal-adicionais" style="padding: 20px; overflow-y: auto; flex: 1;">
+                <!-- O JS vai injetar os rankings aqui -->
             </div>
             
             <div style="padding: 15px 20px; border-top: 1px solid #eee; text-align: right; background: #f8f9fa; border-radius: 0 0 12px 12px;">
