@@ -54,6 +54,9 @@ async function carregarTudo() {
         if (typeof renderizarGeradorWhatsApp === 'function') {
             renderizarGeradorWhatsApp();
         }
+        if (typeof atualizarTelaPrecificacaoSeAtiva === 'function') {
+            atualizarTelaPrecificacaoSeAtiva();
+        }
         
         function filtrarGruposGestao() {
             const termo = document.getElementById('filtro-grupos-gestao').value;

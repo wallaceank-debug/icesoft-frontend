@@ -101,6 +101,28 @@
             border-color: #999999;
             transform: translateY(-1px);
         }
+
+        /* 🧮 AJUSTES DE LAYOUT PARA AS 5 ABAS E TABELA DE PRECIFICAÇÃO */
+        .tabs-container { flex-wrap: wrap; gap: 4px; margin-left: 0; }
+        .tab-btn { padding: 12px 20px; font-size: 0.98rem; }
+        .gestao-container { max-width: 1220px; }
+        .prec-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }
+        .prec-kpi { flex: 1; min-width: 170px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 15px; border-left: 4px solid #00bcd4; }
+        .prec-kpi-titulo { font-size: 0.78rem; color: #64748b; font-weight: 600; text-transform: uppercase; }
+        .prec-kpi-valor { font-size: 1.35rem; font-weight: 700; color: #1e293b; margin-top: 2px; }
+        .prec-subtab { background: none; border: none; font-size: 0.98rem; font-weight: 700; color: #64748b; border-bottom: 3px solid transparent; cursor: pointer; padding: 8px 14px; font-family: inherit; transition: 0.2s; }
+        .prec-subtab.ativa { color: #7b1fa2; border-bottom-color: #7b1fa2; }
+        .prec-input-mini { width: 88px; padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: inherit; font-weight: 600; text-align: right; font-size: 0.88rem; outline: none; box-sizing: border-box; }
+        .prec-input-mini:focus { border-color: #9C27B0; background: #fdf4ff; }
+        .prec-tabela { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+        .prec-tabela th { background: #f1f5f9; color: #334155; padding: 11px 10px; text-align: left; font-weight: 700; border-bottom: 2px solid #cbd5e1; white-space: nowrap; }
+        .prec-tabela td { padding: 10px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
+        .prec-tabela tr:hover { background: #f8fafc; }
+        .badge-saude { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+        .badge-verde { background: #e8f5e9; color: #2e7d32; }
+        .badge-amarelo { background: #fff8e1; color: #f57f17; }
+        .badge-vermelho { background: #ffebee; color: #c62828; }
+        .badge-cinza { background: #f1f5f9; color: #64748b; }
     </style>
 
     <div class="conteudo-principal">
@@ -164,6 +186,10 @@
             <!-- 👇 NOVO: Aba do Gerador de Cardápio para WhatsApp -->
             <button class="tab-btn" onclick="abrirAba('aba-whatsapp', this); renderizarGeradorWhatsApp();" style="display: inline-flex; align-items: center; gap: 6px;">
                 <span class="material-symbols-outlined" style="font-size: 1.2rem; color: #25D366;">chat</span> 4. Cardápio WhatsApp
+            </button>
+            <!-- 👇 NOVO: Aba de Precificação e Simulador de Reajuste -->
+            <button class="tab-btn" onclick="abrirAba('aba-precificacao', this); if(typeof abrirPainelPrecificacao === 'function') abrirPainelPrecificacao();" style="display: inline-flex; align-items: center; gap: 6px;">
+                <span class="material-symbols-outlined" style="font-size: 1.2rem; color: #9C27B0;">calculate</span> 5. Precificação
             </button>
         </div>
 
@@ -345,6 +371,281 @@
                     </div>
 
                 </div>
+            </section>
+
+            <!-- 👇 NOVA: ABA 5 - SISTEMA DE PRECIFICAÇÃO E SIMULADOR DE FORNECEDOR -->
+            <section id="aba-precificacao" class="tab-content">
+
+                <!-- BLOCO 1: PARÂMETROS DE MARKUP E TAXAS -->
+                <div class="prec-card" style="margin-bottom: 18px; border-top: 4px solid #9C27B0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                        <div>
+                            <h3 style="margin: 0; color: #4a148c; font-size: 1.08rem; display: flex; align-items: center; gap: 6px;">
+                                <span class="material-symbols-outlined">tune</span> Parâmetros de Precificação (Markup Divisor)
+                            </h3>
+                            <p style="margin: 2px 0 0 0; font-size: 0.82rem; color: #64748b;">Defina suas taxas e margem alvo. Toda a tabela recalcula instantaneamente.</p>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" onclick="puxarTaxasDoDRE()" class="btn-topo-clean" style="font-size: 0.82rem; color: #00838f; border-color: #00bcd4;">
+                                <span class="material-symbols-outlined" style="font-size: 1rem;">analytics</span> Puxar % do DRE
+                            </button>
+                            <button type="button" id="btn-salvar-param-prec" onclick="salvarParametrosPrecificacao()" style="background: #9C27B0; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 0.84rem;">
+                                💾 Salvar Parâmetros
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;">
+                        <div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px;">
+                                <label id="prec-label-imposto" style="font-size: 0.78rem; font-weight: 700; color: #475569;">DAS MEI (R$/mês)</label>
+                                <select id="prec-imposto-tipo" onchange="aoAlterarTipoImpostoPrec()" style="font-size: 0.7rem; font-weight: 700; color: #7b1fa2; background: #f3e5f5; border: 1px solid #ce93d8; border-radius: 4px; padding: 1px 4px; cursor: pointer; font-family: inherit;">
+                                    <option value="mei_fixo">MEI (R$)</option>
+                                    <option value="percentual">Simples (%)</option>
+                                </select>
+                            </div>
+                            <input type="number" id="prec-imposto" step="0.01" value="81.00" oninput="aoAlterarParametrosPrec()" class="input-padrao" style="width: 100%; padding: 8px 10px; margin-top: 4px; box-sizing: border-box;">
+                            <div id="prec-imposto-equivalente" style="font-size: 0.7rem; color: #64748b; margin-top: 3px;">Equivale a 0,81% do faturamento</div>
+                        </div>
+                        <div id="prec-box-faturamento-mei">
+                            <label style="font-size: 0.78rem; font-weight: 700; color: #475569; display: block;">Faturamento Médio (R$)</label>
+                            <input type="number" id="prec-faturamento-mei" step="100" value="10000" oninput="aoAlterarParametrosPrec()" class="input-padrao" style="width: 100%; padding: 8px 10px; margin-top: 4px; box-sizing: border-box;" title="Faturamento médio mensal usado para transformar o valor fixo do MEI em %">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; color: #475569; display: block;">Taxa Cartão / Pix (%)</label>
+                            <input type="number" id="prec-cartao" step="0.1" value="2.5" oninput="aoAlterarParametrosPrec()" class="input-padrao" style="width: 100%; padding: 8px 10px; margin-top: 4px; box-sizing: border-box;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; color: #475569; display: block;">Custo Fixo Loja (%)</label>
+                            <input type="number" id="prec-fixo" step="0.5" value="20.0" oninput="aoAlterarParametrosPrec()" class="input-padrao" style="width: 100%; padding: 8px 10px; margin-top: 4px; box-sizing: border-box;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; color: #2e7d32; display: block;">Lucro Líquido Alvo (%)</label>
+                            <input type="number" id="prec-lucro" step="0.5" value="25.0" oninput="aoAlterarParametrosPrec()" class="input-padrao" style="width: 100%; padding: 8px 10px; margin-top: 4px; box-sizing: border-box; border-color: #81c784;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; color: #c62828; display: block;">Taxa iFood (%)</label>
+                            <input type="number" id="prec-ifood" step="0.1" value="17.0" oninput="aoAlterarParametrosPrec()" class="input-padrao" style="width: 100%; padding: 8px 10px; margin-top: 4px; box-sizing: border-box; border-color: #ef9a9a;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; color: #475569; display: block;">Arredondamento</label>
+                            <select id="prec-arredondamento" onchange="aoAlterarParametrosPrec()" class="input-padrao" style="width: 100%; padding: 8px 10px; margin-top: 4px; box-sizing: border-box; background: #fff;">
+                                <option value="90">Final ,90 (Ex: 17,90)</option>
+                                <option value="50">Múltiplo ,50 (Ex: 17,50)</option>
+                                <option value="inteiro">Inteiro (Ex: 18,00)</option>
+                                <option value="exato">Exato (Sem arredondar)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
+                        <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                            <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 0.85rem; font-weight: 600; color: #334155;">
+                                <input type="checkbox" id="prec-incluir-gratis" checked onchange="aoAlterarParametrosPrec()" style="width: 17px; height: 17px; accent-color: #9C27B0;">
+                                Somar custo estimado de complementos grátis
+                            </label>
+                            <select id="prec-criterio-gratis" onchange="aoAlterarParametrosPrec()" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 0.82rem; color: #334155; background: #f8fafc;">
+                                <option value="media">Critério: Média dos grátis</option>
+                                <option value="conservador">Critério: Top grátis mais caros</option>
+                            </select>
+                        </div>
+                        <div id="prec-resumo-markup" style="font-size: 0.85rem; font-weight: 700; color: #4a148c; background: #f3e5f5; padding: 6px 12px; border-radius: 8px;">
+                            CMV Máximo Alvo: 49,5% | Multiplicador: 2,02x
+                        </div>
+                    </div>
+                </div>
+
+                <!-- FAIXA DE AVISO QUANDO HÁ SIMULAÇÃO DO FORNECEDOR ATIVA -->
+                <div id="prec-banner-simulacao" style="display: none; background: #fff3e0; border: 2px solid #ff9800; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div style="color: #e65100; font-size: 0.9rem; font-weight: 700;" id="prec-banner-simulacao-texto">
+                        🧪 MODO SIMULAÇÃO ATIVO: os custos abaixo estão usando sua tabela simulada. Nada foi salvo no banco ainda.
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" onclick="limparSimulacaoInsumos()" class="btn-topo-clean" style="font-size: 0.82rem; color: #d84315; border-color: #ffab91;">🔄 Descartar Simulação</button>
+                        <button type="button" onclick="efetivarSimulacaoInsumos()" style="background: #ff9800; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 0.82rem;">✅ Efetivar Custos no Banco</button>
+                    </div>
+                </div>
+
+                <!-- SUB-ABAS DA PRECIFICAÇÃO -->
+                <div style="display: flex; gap: 10px; margin-bottom: 16px; border-bottom: 2px solid #e2e8f0; flex-wrap: wrap;">
+                    <button type="button" id="prec-btn-simulador" class="prec-subtab ativa" onclick="alternarSubAbaPrec('simulador')">📈 1. Simulador Fornecedor (Dia 7)</button>
+                    <button type="button" id="prec-btn-produtos" class="prec-subtab" onclick="alternarSubAbaPrec('produtos')">🍨 2. Precificação de Produtos</button>
+                    <button type="button" id="prec-btn-adicionais" class="prec-subtab" onclick="alternarSubAbaPrec('adicionais')">🍓 3. Adicionais Pagos</button>
+                </div>
+
+                <!-- SUB-ABA 1: SIMULADOR DE REAJUSTE DO FORNECEDOR -->
+                <div id="prec-aba-simulador" class="prec-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                        <div>
+                            <h3 style="margin: 0; color: #333; font-size: 1rem;">Tabela de Insumos — Simule o Reajuste Antes de Aplicar</h3>
+                            <p style="margin: 2px 0 0 0; font-size: 0.82rem; color: #64748b;">Digite o <strong>% de aumento</strong> ou informe o <strong>novo valor do pacote/caixa</strong>. Depois vá na aba <strong>2. Produtos</strong> para ver o impacto em cada copo.</p>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                            <input type="search" id="prec-filtro-insumo" oninput="renderizarSimuladorInsumos()" placeholder="🔍 Buscar insumo (ex: Açaí, Leite em pó)..." class="input-padrao" style="padding: 9px 12px; font-size: 0.88rem; min-width: 220px;">
+                            <select id="prec-filtro-insumo-tipo" onchange="renderizarSimuladorInsumos()" class="input-padrao" style="padding: 9px 10px; font-size: 0.85rem; background: #fff;">
+                                <option value="todos">Todos os Insumos</option>
+                                <option value="alterados">Somente Simulados</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Ação rápida de aumento em massa -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #f8fafc; padding: 10px 14px; border-radius: 8px; border: 1px dashed #cbd5e1; margin-bottom: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.84rem; color: #334155;">
+                            <strong>Reajuste rápido nos itens visíveis:</strong>
+                            <input type="number" id="prec-pct-massa" step="0.5" placeholder="Ex: 10" class="prec-input-mini" style="width: 75px;">
+                            <span>%</span>
+                            <button type="button" onclick="aplicarPercentualMassaInsumos()" class="btn-topo-clean" style="padding: 6px 12px; font-size: 0.8rem;">⚡ Simular % nos Visíveis</button>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button type="button" onclick="limparSimulacaoInsumos()" class="btn-topo-clean" style="padding: 6px 12px; font-size: 0.8rem;">🔄 Zerar Simulação</button>
+                            <button type="button" id="btn-efetivar-insumos" onclick="efetivarSimulacaoInsumos()" style="background: #2e7d32; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 0.82rem;">💾 Efetivar Custos no Banco (Sem mexer no Estoque)</button>
+                        </div>
+                    </div>
+
+                    <div style="overflow-x: auto;">
+                        <table class="prec-tabela">
+                            <thead>
+                                <tr>
+                                    <th>Matéria-Prima</th>
+                                    <th style="text-align: right;">Custo Atual</th>
+                                    <th style="text-align: center;">Simular por Pacote (Qtd + R$)</th>
+                                    <th style="text-align: center;">Ou % Aumento</th>
+                                    <th style="text-align: right;">Novo Custo</th>
+                                    <th style="text-align: center;">Variação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="prec-tbody-insumos">
+                                <tr><td colspan="6" style="text-align: center; padding: 20px; color: #999;">Carregando matérias-primas...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- SUB-ABA 2: PRECIFICAÇÃO DE PRODUTOS -->
+                <div id="prec-aba-produtos" style="display: none;">
+                    <!-- KPIs -->
+                    <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+                        <div class="prec-kpi" style="border-left-color: #00bcd4;">
+                            <div class="prec-kpi-titulo">Produtos Listados</div>
+                            <div class="prec-kpi-valor" id="prec-kpi-total">0</div>
+                        </div>
+                        <div class="prec-kpi" style="border-left-color: #4CAF50;">
+                            <div class="prec-kpi-titulo">Margem Líq. Média Atual</div>
+                            <div class="prec-kpi-valor" id="prec-kpi-margem">0,0%</div>
+                        </div>
+                        <div class="prec-kpi" style="border-left-color: #f44336;">
+                            <div class="prec-kpi-titulo">Abaixo da Meta / Alerta</div>
+                            <div class="prec-kpi-valor" id="prec-kpi-alerta" style="color: #c62828;">0</div>
+                        </div>
+                        <div class="prec-kpi" style="border-left-color: #ff9800; cursor: pointer;" onclick="filtrarSemFichaRapido()" title="Clique para ver quais produtos estão sem ficha técnica">
+                            <div class="prec-kpi-titulo">Sem Ficha Técnica</div>
+                            <div class="prec-kpi-valor" id="prec-kpi-semficha" style="color: #e65100;">0</div>
+                        </div>
+                    </div>
+
+                    <div class="prec-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap; flex: 1;">
+                                <input type="search" id="prec-filtro-prod" oninput="renderizarTabelaProdutosPrec()" placeholder="🔍 Buscar produto..." class="input-padrao" style="padding: 9px 12px; font-size: 0.88rem; min-width: 190px; flex: 1;">
+                                <select id="prec-filtro-cat" onchange="renderizarTabelaProdutosPrec()" class="input-padrao" style="padding: 9px 10px; font-size: 0.85rem; background: #fff;">
+                                    <option value="">Todas as Categorias</option>
+                                </select>
+                                <select id="prec-filtro-status" onchange="renderizarTabelaProdutosPrec()" class="input-padrao" style="padding: 9px 10px; font-size: 0.85rem; background: #fff;">
+                                    <option value="ativos">Somente Ativos</option>
+                                    <option value="todos">Todos (Incluindo Inativos)</option>
+                                    <option value="alerta">⚠️ Somente em Alerta / Prejuízo</option>
+                                    <option value="sem_ficha">📋 Somente Sem Ficha Técnica</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #f8fafc; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; border: 1px solid #e2e8f0;">
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button type="button" onclick="marcarProdutosParaReajuste()" class="btn-topo-clean" style="padding: 6px 12px; font-size: 0.8rem;">☑️ Marcar que precisam subir</button>
+                                <button type="button" onclick="limparSelecaoProdutosPrec()" class="btn-topo-clean" style="padding: 6px 12px; font-size: 0.8rem;">⬜ Limpar Seleção</button>
+                                <button type="button" onclick="resetarPrecosSugeridosProdutos()" class="btn-topo-clean" style="padding: 6px 12px; font-size: 0.8rem;">↺ Preencher Sugeridos</button>
+                            </div>
+                            <button type="button" id="btn-aplicar-precos-prod" onclick="aplicarPrecosProdutosLote()" style="background: #00bcd4; color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 0.88rem; box-shadow: 0 3px 8px rgba(0,188,212,0.25);">
+                                🚀 Aplicar Novos Preços nos Selecionados (0)
+                            </button>
+                        </div>
+
+                        <div style="overflow-x: auto;">
+                            <table class="prec-tabela">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 30px; text-align: center;">Sel.</th>
+                                        <th>Produto</th>
+                                        <th style="text-align: right;" title="Custo dos ingredientes fixos ou itens do combo">Custo Base</th>
+                                        <th style="text-align: right;" title="Custo médio dos complementos grátis multiplicado pelo limite do produto">Compl. Grátis</th>
+                                        <th style="text-align: right;">CMV Total</th>
+                                        <th style="text-align: right;">Preço Atual</th>
+                                        <th style="text-align: center;">Lucro Atual</th>
+                                        <th style="text-align: right; color: #7b1fa2;">Sugerido Loja</th>
+                                        <th style="text-align: center; color: #00838f;">Novo Preço Loja</th>
+                                        <th style="text-align: center;">Nova Margem</th>
+                                        <th style="text-align: right; color: #c62828;" title="Preço reverso para cair o mesmo valor da loja após taxa do iFood">Sugerido iFood</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="prec-tbody-produtos">
+                                    <tr><td colspan="11" style="text-align: center; padding: 20px; color: #999;">Carregando produtos...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SUB-ABA 3: PRECIFICAÇÃO DE ADICIONAIS PAGOS -->
+                <div id="prec-aba-adicionais" class="prec-card" style="display: none;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; flex: 1;">
+                            <input type="search" id="prec-filtro-adic" oninput="renderizarTabelaAdicionaisPrec()" placeholder="🔍 Buscar adicional (ex: Leite em Pó, Paçoca, Nutella)..." class="input-padrao" style="padding: 9px 12px; font-size: 0.88rem; min-width: 200px; flex: 1;">
+                            <select id="prec-filtro-adic-grupo" onchange="renderizarTabelaAdicionaisPrec()" class="input-padrao" style="padding: 9px 10px; font-size: 0.85rem; background: #fff;">
+                                <option value="">Todos os Grupos</option>
+                            </select>
+                            <select id="prec-filtro-adic-tipo" onchange="renderizarTabelaAdicionaisPrec()" class="input-padrao" style="padding: 9px 10px; font-size: 0.85rem; background: #fff;">
+                                <option value="pagos">Somente Adicionais Pagos</option>
+                                <option value="todos">Todos (Pagos + Grátis)</option>
+                                <option value="sem_ficha">📋 Somente Sem Ficha Técnica</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #f8fafc; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; border: 1px solid #e2e8f0;">
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" onclick="marcarAdicionaisParaReajuste()" class="btn-topo-clean" style="padding: 6px 12px; font-size: 0.8rem;">☑️ Marcar que precisam subir</button>
+                            <button type="button" onclick="limparSelecaoAdicionaisPrec()" class="btn-topo-clean" style="padding: 6px 12px; font-size: 0.8rem;">⬜ Limpar Seleção</button>
+                        </div>
+                        <button type="button" id="btn-aplicar-precos-adic" onclick="aplicarPrecosAdicionaisLote()" style="background: #9C27B0; color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 0.88rem;">
+                            🚀 Aplicar Preços nos Adicionais Selecionados (0)
+                        </button>
+                    </div>
+
+                    <div style="overflow-x: auto;">
+                        <table class="prec-tabela">
+                            <thead>
+                                <tr>
+                                    <th style="width: 30px; text-align: center;">Sel.</th>
+                                    <th>Adicional / Grupo</th>
+                                    <th style="text-align: right;">Custo Porção</th>
+                                    <th style="text-align: right;">Atual Delivery</th>
+                                    <th style="text-align: right;">Atual PDV</th>
+                                    <th style="text-align: center;">Lucro Atual</th>
+                                    <th style="text-align: right; color: #7b1fa2;">Sugerido</th>
+                                    <th style="text-align: center; color: #00838f;">Novo Delivery</th>
+                                    <th style="text-align: center; color: #00838f;">Novo PDV</th>
+                                    <th style="text-align: center;">Nova Margem</th>
+                                    <th style="text-align: right; color: #c62828;">Sugerido iFood</th>
+                                </tr>
+                            </thead>
+                            <tbody id="prec-tbody-adicionais">
+                                <tr><td colspan="11" style="text-align: center; padding: 20px; color: #999;">Carregando adicionais...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
             </section>
         </main>
 
@@ -829,6 +1130,7 @@
         </div>
 
     <script src="app.js"></script>
+    <script src="precificacao.js"></script>
 
     <!-- ==========================================
              MODAL 3: LANÇAR COMPRA DE ESTOQUE (ENTRADA DE NOTA + INTEGRAÇÃO FINANCEIRA)
