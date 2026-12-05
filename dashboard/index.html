@@ -149,6 +149,97 @@
         </div>
 
         <div class="grid-graficos">
+
+            <!-- 📡 RADAR DE RITMO DO DIA (AO VIVO) -->
+            <div class="grafico-card largura-total radar-card">
+                <div class="radar-topo">
+                    <div class="radar-titulo-bloco">
+                        <h3 style="margin: 0; border: none; padding: 0; display: flex; align-items: center; gap: 8px;">
+                            <span class="material-symbols-outlined" style="color: #ff6f00;">radar</span>
+                            Radar de Ritmo do Dia
+                            <span id="radar-badge-ao-vivo" class="radar-pill-live">AO VIVO · 5 MIN</span>
+                        </h3>
+                        <p id="radar-subtitulo" class="radar-subtitulo">Carregando curva acumulada de hoje contra as últimas 8 semanas...</p>
+                    </div>
+
+                    <div class="radar-controles">
+                        <div class="radar-grupo-botoes" title="Alternar métrica">
+                            <button id="btn-ritmo-pedidos" class="radar-btn ativo" onclick="mudarFiltroRitmo('metrica', 'pedidos')">Pedidos</button>
+                            <button id="btn-ritmo-faturamento" class="radar-btn" onclick="mudarFiltroRitmo('metrica', 'faturamento')">Faturamento (R$)</button>
+                        </div>
+
+                        <div class="radar-grupo-botoes" title="Filtrar por canal">
+                            <button id="btn-canal-todos" class="radar-btn ativo" onclick="mudarFiltroRitmo('canal', 'todos')">Todos</button>
+                            <button id="btn-canal-delivery" class="radar-btn" onclick="mudarFiltroRitmo('canal', 'delivery')">Delivery</button>
+                            <button id="btn-canal-salao" class="radar-btn" onclick="mudarFiltroRitmo('canal', 'salao')">Salão</button>
+                        </div>
+
+                        <button class="radar-btn-refresh" onclick="carregarRadarRitmo()" title="Atualizar agora">
+                            <span class="material-symbols-outlined" style="font-size: 1.15rem;">refresh</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Banner de diagnóstico prático + validação histórica -->
+                <div id="radar-diagnostico" class="radar-diagnostico normal">
+                    <div class="radar-diag-texto">
+                        <strong id="radar-diag-titulo">Analisando movimento do dia...</strong>
+                        <span id="radar-diag-desc">Comparando o acumulado de hoje com as últimas 8 semanas.</span>
+                    </div>
+                    <div id="radar-backtest-badge" class="radar-backtest"></div>
+                </div>
+
+                <!-- Mini KPIs do Radar -->
+                <div class="radar-kpis">
+                    <div class="radar-kpi">
+                        <span class="radar-kpi-label">Hoje até <span id="radar-hora-corte">--:--</span></span>
+                        <strong id="radar-val-hoje" class="radar-kpi-valor" style="color: #ff6f00;">--</strong>
+                        <small id="radar-comp-hoje" class="radar-kpi-detalhe">Mediana até agora: --</small>
+                    </div>
+                    <div class="radar-kpi">
+                        <span class="radar-kpi-label">Projeção de fechamento</span>
+                        <strong id="radar-val-projecao" class="radar-kpi-valor" style="color: #022344;">--</strong>
+                        <small id="radar-comp-projecao" class="radar-kpi-detalhe">Faixa normal: --</small>
+                    </div>
+                    <div class="radar-kpi">
+                        <span class="radar-kpi-label">Pulso da semana</span>
+                        <strong id="radar-val-pulso" class="radar-kpi-valor">--</strong>
+                        <small id="radar-comp-pulso" class="radar-kpi-detalhe">Últimos 2 dias vs. normal</small>
+                    </div>
+                    <div class="radar-kpi">
+                        <span class="radar-kpi-label">Pulso do Cardápio</span>
+                        <strong id="radar-val-cardapio" class="radar-kpi-valor" style="color: #00897b;">--</strong>
+                        <small id="radar-comp-cardapio" class="radar-kpi-detalhe">Mediana de visitas até agora: --</small>
+                    </div>
+                </div>
+
+                <!-- Gráfico Acumulado de 5 em 5 min -->
+                <div class="radar-grafico-container">
+                    <canvas id="graficoRitmoHoje"></canvas>
+                </div>
+
+                <!-- Tabela de transparência dos dias na conta -->
+                <details class="radar-detalhes">
+                    <summary>
+                        <span>Ver os dias que entraram na conta (mesmo dia da semana, últimos 8 sem feriados)</span>
+                        <span id="radar-info-feriados" class="radar-feriados-tag"></span>
+                    </summary>
+                    <div class="radar-tabela-wrap">
+                        <table class="radar-tabela">
+                            <thead>
+                                <tr>
+                                    <th>Dia</th>
+                                    <th id="radar-th-ate-agora">Até agora</th>
+                                    <th>Total do dia</th>
+                                </tr>
+                            </thead>
+                            <tbody id="radar-tabela-corpo">
+                                <tr><td colspan="3" style="text-align:center; color:#888;">Carregando histórico...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            </div>
             
             <div class="grafico-card largura-total">
                 <h3 style="display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined">trending_up</span> Evolução do Faturamento Diário</h3>

@@ -1,9 +1,18 @@
 const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
 
 // Variáveis para guardar as instâncias dos gráficos
-let chartEvolucao, chartPagamentos, chartOrigem, chartProdutos, chartDias, chartHorarios, chartTicketMedio;
+let chartEvolucao, chartPagamentos, chartOrigem, chartProdutos, chartDias, chartHorarios, chartTicketMedio, chartRitmo;
 
-window.onload = () => { carregarDashboard(); };
+// Estado dos filtros do Radar de Ritmo do Dia
+let ritmoConfig = { metrica: 'pedidos', canal: 'todos' };
+let intervaloRadar = null;
+
+window.onload = () => {
+    carregarDashboard();
+    carregarRadarRitmo();
+    if (intervaloRadar) clearInterval(intervaloRadar);
+    intervaloRadar = setInterval(carregarRadarRitmo, 5 * 60 * 1000); // Atualiza de 5 em 5 minutos
+};
 
 async function carregarDashboard() {
     let inicioInput = document.getElementById('filtro-inicio').value;
@@ -416,4 +425,293 @@ function desenharGraficoTicketMedio(dadosTicket) {
             }
         }
     });
+}
+
+// ==========================================
+// 📡 FUNÇÕES DO RADAR DE RITMO DO DIA
+// ==========================================
+
+function mudarFiltroRitmo(tipo, valor) {
+    ritmoConfig[tipo] = valor;
+
+    // Atualiza o destaque visual dos botões
+    if (tipo === 'metrica') {
+        document.getElementById('btn-ritmo-pedidos')?.classList.toggle('ativo', valor === 'pedidos');
+        document.getElementById('btn-ritmo-faturamento')?.classList.toggle('ativo', valor === 'faturamento');
+    } else if (tipo === 'canal') {
+        document.getElementById('btn-canal-todos')?.classList.toggle('ativo', valor === 'todos');
+        document.getElementById('btn-canal-delivery')?.classList.toggle('ativo', valor === 'delivery');
+        document.getElementById('btn-canal-salao')?.classList.toggle('ativo', valor === 'salao');
+    }
+
+    carregarRadarRitmo();
+}
+
+function formatarValorRitmo(valor, metrica) {
+    const n = Number(valor) || 0;
+    if (metrica === 'faturamento') {
+        return `R$ ${n.toFixed(2).replace('.', ',')}`;
+    }
+    return Number.isInteger(n) ? `${n} ped.` : `${n.toFixed(1).replace('.', ',')} ped.`;
+}
+
+async function carregarRadarRitmo() {
+    const elSub = document.getElementById('radar-subtitulo');
+    if (!elSub) return;
+
+    try {
+        const cracha = localStorage.getItem('icesoft_token');
+        const url = `${API_URL}/relatorios/ritmo-hoje?metrica=${ritmoConfig.metrica}&canal=${ritmoConfig.canal}`;
+        const resposta = await fetch(url, {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${cracha}` }
+        });
+
+        if (resposta.status === 401 || resposta.status === 403) {
+            fazerLogout();
+            return;
+        }
+        if (!resposta.ok) throw new Error('Falha ao consultar radar');
+
+        const dados = await resposta.json();
+        const met = dados.metrica;
+        const qtdRef = (dados.tabela_dias || []).length;
+        const nomeCanal = dados.canal === 'delivery' ? 'Só Delivery' : (dados.canal === 'salao' ? 'Só Salão' : 'Todos os Canais');
+
+        // 1. Cabeçalho e aviso de feriado
+        const tagFeriado = dados.eh_feriado_hoje ? ' · ⚠️ Hoje é feriado (referência de dias normais)' : '';
+        elSub.innerText = `${dados.dia_semana} (${nomeCanal}) · Acumulado de 5 em 5 min vs. últimos ${qtdRef} dias iguais${tagFeriado}`;
+        document.getElementById('radar-badge-ao-vivo').innerText = `ATUALIZADO ${dados.hora_atual} · AUTO 5 MIN`;
+
+        // 2. Diagnóstico + Teste no passado (Backtest)
+        const boxDiag = document.getElementById('radar-diagnostico');
+        boxDiag.className = `radar-diagnostico ${dados.diagnostico.status}`;
+        document.getElementById('radar-diag-titulo').innerText = dados.diagnostico.titulo;
+        document.getElementById('radar-diag-desc').innerText = dados.diagnostico.texto;
+
+        const elBacktest = document.getElementById('radar-backtest-badge');
+        if (dados.backtest && dados.backtest.dias_testados > 0 && dados.backtest.erro_metodo !== null) {
+            const un = met === 'faturamento' ? 'R$ ' : '';
+            const suf = met === 'faturamento' ? '' : ' ped.';
+            const eMet = met === 'faturamento' ? dados.backtest.erro_metodo.toFixed(0) : dados.backtest.erro_metodo.toFixed(1).replace('.', ',');
+            const eMed = met === 'faturamento' ? dados.backtest.erro_mediana.toFixed(0) : dados.backtest.erro_mediana.toFixed(1).replace('.', ',');
+            elBacktest.style.display = 'block';
+            elBacktest.innerHTML = `Precisão no passado (${dados.backtest.dias_testados} dias): erro médio <b>${un}${eMet}${suf}</b> vs. <b>${un}${eMed}${suf}</b> na mediana pura`;
+        } else {
+            elBacktest.style.display = 'none';
+        }
+
+        // 3. Mini KPIs
+        document.getElementById('radar-hora-corte').innerText = dados.hora_corte;
+        document.getElementById('radar-val-hoje').innerText = formatarValorRitmo(dados.resumo.hoje_atual, met);
+
+        const sinalVar = dados.resumo.variacao_vs_mediana_pct > 0 ? '+' : '';
+        document.getElementById('radar-comp-hoje').innerText =
+            `Mediana até agora: ${formatarValorRitmo(dados.resumo.mediana_ate_agora, met)} (${sinalVar}${dados.resumo.variacao_vs_mediana_pct}%)`;
+
+        document.getElementById('radar-val-projecao').innerText = formatarValorRitmo(dados.resumo.projecao_final, met);
+        document.getElementById('radar-comp-projecao').innerText =
+            `Normal: ${formatarValorRitmo(dados.resumo.q1_final, met)} a ${formatarValorRitmo(dados.resumo.q3_final, met)}`;
+
+        const varSem = dados.pulso_semana.variacao_pct;
+        const elPulso = document.getElementById('radar-val-pulso');
+        elPulso.innerText = `${varSem > 0 ? '+' : ''}${varSem}%`;
+        elPulso.style.color = varSem > 5 ? '#2e7d32' : (varSem < -5 ? '#d84315' : '#455a64');
+        document.getElementById('radar-comp-pulso').innerText = dados.pulso_semana.dias_usados.length > 0
+            ? `Baseado nos últimos ${dados.pulso_semana.dias_usados.length} dias fechados`
+            : 'Sem dias fechados recentes suficientes';
+
+        document.getElementById('radar-val-cardapio').innerText = `${dados.pulso_cardapio.visitas_hoje} visitas`;
+        document.getElementById('radar-comp-cardapio').innerText =
+            `Mediana até ${dados.hora_corte}: ${dados.pulso_cardapio.visitas_mediana} visitas únicas`;
+
+        // 4. Desenha gráfico e preenche tabela de transparência
+        desenharGraficoRitmo(dados);
+        renderizarTabelaRitmo(dados);
+
+    } catch (erro) {
+        console.error('Erro ao carregar Radar de Ritmo:', erro);
+        elSub.innerText = 'Não foi possível carregar o Radar de Ritmo agora. Tente atualizar.';
+    }
+}
+
+function desenharGraficoRitmo(dados) {
+    const canvas = document.getElementById('graficoRitmoHoje');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (chartRitmo) chartRitmo.destroy();
+
+    const ehFat = dados.metrica === 'faturamento';
+    const serieHoje = dados.grafico.hoje || [];
+
+    // Destaca apenas a bolinha da última leitura de hoje
+    let ultimoIdxHoje = -1;
+    for (let i = serieHoje.length - 1; i >= 0; i--) {
+        if (serieHoje[i] !== null && serieHoje[i] !== undefined) {
+            ultimoIdxHoje = i;
+            break;
+        }
+    }
+    const raiosHoje = serieHoje.map((_, idx) => idx === ultimoIdxHoje ? 5 : 0);
+
+    // Plugin leve para desenhar a plaquinha com o número atual na ponta da linha laranja
+    const pluginBadgeHoje = {
+        id: 'pluginBadgeHoje',
+        afterDatasetsDraw(chart) {
+            if (ultimoIdxHoje === -1) return;
+            const meta = chart.getDatasetMeta(4);
+            const ponto = meta?.data?.[ultimoIdxHoje];
+            if (!ponto) return;
+
+            const val = serieHoje[ultimoIdxHoje];
+            const texto = ehFat ? `R$ ${Number(val).toFixed(0)}` : String(Math.round(val));
+            const c = chart.ctx;
+            c.save();
+            c.font = '700 12px Poppins, sans-serif';
+            const largura = c.measureText(texto).width + 14;
+            const altura = 22;
+            const x = Math.min(Math.max(ponto.x - largura / 2, chart.chartArea.left + 2), chart.chartArea.right - largura - 2);
+            const y = Math.max(ponto.y - 30, chart.chartArea.top + 4);
+
+            c.fillStyle = '#ff6f00';
+            if (c.roundRect) {
+                c.beginPath();
+                c.roundRect(x, y, largura, altura, 6);
+                c.fill();
+            } else {
+                c.fillRect(x, y, largura, altura);
+            }
+            c.fillStyle = '#ffffff';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText(texto, x + largura / 2, y + altura / 2);
+            c.restore();
+        }
+    };
+
+    chartRitmo = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: dados.grafico.labels,
+            datasets: [
+                {
+                    label: '_q1_oculto',
+                    data: dados.grafico.q1,
+                    borderColor: 'transparent',
+                    backgroundColor: 'transparent',
+                    pointRadius: 0,
+                    fill: false,
+                    tension: 0.25
+                },
+                {
+                    label: 'Faixa normal (metade do meio)',
+                    data: dados.grafico.q3,
+                    borderColor: 'transparent',
+                    backgroundColor: 'rgba(0, 188, 212, 0.18)',
+                    pointRadius: 0,
+                    fill: '-1', // Preenche apenas entre Q1 e Q3
+                    tension: 0.25
+                },
+                {
+                    label: `Mediana (${dados.dia_semana})`,
+                    data: dados.grafico.mediana,
+                    borderColor: '#0097a7',
+                    borderDash: [6, 5],
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    fill: false,
+                    tension: 0.25
+                },
+                {
+                    label: 'Projeção até fechar',
+                    data: dados.grafico.projecao,
+                    borderColor: 'rgba(255, 111, 0, 0.65)',
+                    borderDash: [3, 4],
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    fill: false,
+                    tension: 0.25
+                },
+                {
+                    label: 'Hoje (Acumulado)',
+                    data: serieHoje,
+                    borderColor: '#ff6f00',
+                    backgroundColor: '#ff6f00',
+                    borderWidth: 3,
+                    pointRadius: raiosHoje,
+                    pointHoverRadius: 6,
+                    fill: false,
+                    tension: 0.2
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        boxWidth: 14,
+                        font: { family: 'Poppins', size: 12 },
+                        filter: (item) => item.text !== '_q1_oculto'
+                    }
+                },
+                tooltip: {
+                    filter: (ctxItem) => ctxItem.dataset.label !== '_q1_oculto',
+                    callbacks: {
+                        label: (ctxItem) => {
+                            if (ctxItem.raw === null || ctxItem.raw === undefined) return null;
+                            if (ctxItem.dataset.label.startsWith('Faixa normal')) {
+                                const q1Val = dados.grafico.q1[ctxItem.dataIndex];
+                                const q3Val = dados.grafico.q3[ctxItem.dataIndex];
+                                return `Faixa normal: ${formatarValorRitmo(q1Val, dados.metrica)} a ${formatarValorRitmo(q3Val, dados.metrica)}`;
+                            }
+                            return `${ctxItem.dataset.label}: ${formatarValorRitmo(ctxItem.raw, dados.metrica)}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { maxTicksLimit: 12, font: { family: 'Poppins', size: 11 } }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        font: { family: 'Poppins', size: 11 },
+                        callback: (val) => ehFat ? `R$ ${val}` : val
+                    }
+                }
+            }
+        },
+        plugins: [pluginBadgeHoje]
+    });
+}
+
+function renderizarTabelaRitmo(dados) {
+    const tbody = document.getElementById('radar-tabela-corpo');
+    const thAte = document.getElementById('radar-th-ate-agora');
+    const elFer = document.getElementById('radar-info-feriados');
+    if (!tbody) return;
+
+    thAte.innerText = `Até ${dados.hora_corte}`;
+    elFer.innerText = (dados.feriados_pulados && dados.feriados_pulados.length > 0)
+        ? `Feriados ignorados: ${dados.feriados_pulados.join(', ')}`
+        : 'Nenhum feriado no recorte';
+
+    if (!dados.tabela_dias || dados.tabela_dias.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:#888;">Ainda não há histórico suficiente para este dia da semana.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = dados.tabela_dias.map(item => `
+        <tr>
+            <td><strong>${item.data}</strong></td>
+            <td>${formatarValorRitmo(item.ate_agora, dados.metrica)}</td>
+            <td><strong>${formatarValorRitmo(item.total_dia, dados.metrica)}</strong></td>
+        </tr>
+    `).join('');
 }
