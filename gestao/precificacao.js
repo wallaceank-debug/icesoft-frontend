@@ -196,16 +196,21 @@ async function puxarTaxasDoDRE() {
         }
 
         const receita = Number(dre.receita_bruta);
-        const fixos = (Number(dre.despesas_operacionais) || 0) + (Number(dre.despesas_financeiras) || 0) + (Number(dre.despesas_vendas) || 0);
+        const fixosOperacionais = (Number(dre.despesas_operacionais) || 0) + (Number(dre.despesas_financeiras) || 0) + (Number(dre.despesas_vendas) || 0);
+        const proLabore = Number(dre.distribuicao_lucros) || 0;
+        const fixos = fixosOperacionais + proLabore;
         const deducoes = Number(dre.deducoes) || 0;
 
         const pctFixo = Number(((fixos / receita) * 100).toFixed(1));
+        const pctProLabore = Number(((proLabore / receita) * 100).toFixed(1));
         const pctDeducoes = Number(((deducoes / receita) * 100).toFixed(1));
 
         const confirma = confirm(
             `📊 Dados reais encontrados no DRE (${mesUsado}):\n\n` +
             `• Faturamento Bruto: ${fmtMoedaPrec(receita)}\n` +
-            `• Despesas Fixas/Operacionais: ${fmtMoedaPrec(fixos)} (${pctFixo}%)\n` +
+            `• Despesas Fixas/Operacionais: ${fmtMoedaPrec(fixosOperacionais)}\n` +
+            `• Pró-Labore (Sócios): ${fmtMoedaPrec(proLabore)} (${pctProLabore}%)\n` +
+            `• Custo Fixo Total (c/ Pró-Labore): ${fmtMoedaPrec(fixos)} (${pctFixo}%)\n` +
             `• Deduções/Taxas/Impostos: ${fmtMoedaPrec(deducoes)} (${pctDeducoes}%)\n\n` +
             `Deseja preencher "Custo Fixo Loja (%)" com ${pctFixo}% e o "Faturamento Médio" com ${fmtMoedaPrec(receita)}?`
         );

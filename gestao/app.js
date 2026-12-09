@@ -181,20 +181,39 @@ async function duplicarProduto(id) {
 
     const dadosDuplicados = {
         nome: p.nome + " (Cópia)",
-        preco: parseFloat(p.preco),
-        emoji: p.emoji,
+        descricao: (p.descricao && p.descricao !== 'null') ? p.descricao : "",
+        preco: parseFloat(p.preco) || 0,
+        emoji: p.emoji || "🍨",
         categoria: p.categoria || "Outros",
         categorias_adicionais: p.categorias_adicionais || [],
         grupos_ids: p.grupos_ids || [],
+        limites_grupos: p.limites_grupos || {},
+        imagem_url: p.imagem_url || "",
+        venda_por_peso: Boolean(p.venda_por_peso),
+        custo: Number(p.custo) || 0,
+        insumos_json: p.insumos_json || [],
+        is_combo: Boolean(p.is_combo),
+        combo_itens: p.combo_itens || [],
+        pontos_ganhos: parseInt(p.pontos_ganhos) || 0,
+        pontos_resgate: parseInt(p.pontos_resgate) || 0,
+        resgate_dinheiro: Number(p.resgate_dinheiro) || 0,
+        controlar_estoque: false,
+        mostrar_estoque: false,
+        tipo_promocao: "nenhuma",
+        valor_promocao: 0,
         ativo: true
     };
 
     try {
-        await fetch(`${API_URL}/produtos`, { 
-            method: 'POST', 
-            headers: {'Content-Type': 'application/json'}, 
-            body: JSON.stringify(dadosDuplicados) 
+        const res = await fetch(`${API_URL}/produtos`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dadosDuplicados)
         });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            return alert("❌ Erro ao duplicar produto: " + (err.detalhe || err.erro || res.status));
+        }
         await carregarTudo();
     } catch (e) {
         alert("❌ Erro ao duplicar produto.");
