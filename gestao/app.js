@@ -2032,10 +2032,24 @@ async function excluirInsumo(id) {
 }
 
 // ==========================================
-// 🛒 MOTOR DO MODAL DE COMPRAS DE ESTOQUE (INTEGRADO AO FINANCEIRO)
+// 🛒 MOTOR DO MODAL DE COMPRAS DE ESTOQUE (MÚLTIPLOS LANÇAMENTOS + BUSCA RÁPIDA)
 // ==========================================
 let categoriasFinCompra = [];
 let bancosFinCompra = [];
+let itensLancadosSessaoCompra = [];
+let houveLancamentoCompra = false;
+let insumosFiltradosCompra = [];
+let indiceSugestaoCompra = -1;
+let timerFecharSugestoesCompra = null;
+let timerToastCompra = null;
+
+function escaparTextoCompra(texto) {
+    return String(texto || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
 
 async function carregarDadosFinanceirosCompra() {
     try {
@@ -2089,19 +2103,331 @@ function toggleCamposFinanceiroCompra() {
     }
 }
 
-async function abrirModalLancamentoCompra() {
+function popularSelectInsumosCompra() {
     const select = document.getElementById('compra-insumo-select');
+    if (!select) return;
+    const valorAtual = select.value;
     select.innerHTML = '<option value="" disabled selected>Escolha um item...</option>';
-    
+
     const insumosOrdenados = [...listaInsumos].sort((a, b) => a.nome.localeCompare(b.nome));
     insumosOrdenados.forEach(ins => {
-        select.innerHTML += `<option value="${ins.id}" data-unidade="${ins.unidade}" data-nome="${ins.nome}">${ins.nome}</option>`;
+        select.innerHTML += `<option value="${ins.id}" data-unidade="${ins.unidade}" data-nome="${escaparTextoCompra(ins.nome)}">${escaparTextoCompra(ins.nome)}</option>`;
     });
+
+    if (valorAtual) select.value = valorAtual;
+}
+
+function mostrarToastCompra(mensagem) {
+    const toast = document.getElementById('compra-toast-feedback');
+    if (!toast) return;
+    toast.innerHTML = mensagem;
+    toast.style.display = 'block';
+
+    if (timerToastCompra) clearTimeout(timerToastCompra);
+    timerToastCompra = setTimeout(() => {
+        toast.style.display = 'none';
+    }, 4500);
+}
+
+function filtrarInsumosCompra(mostrarLista = true) {
+    const inputBusca = document.getElementById('compra-busca-insumo');
+    const listaEl = document.getElementById('compra-lista-sugestoes');
+    if (!inputBusca || !listaEl) return;
+
+    if (timerFecharSugestoesCompra) {
+        clearTimeout(timerFecharSugestoesCompra);
+        timerFecharSugestoesCompra = null;
+    }
+
+    const termo = inputBusca.value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    const insumosOrdenados = [...listaInsumos].sort((a, b) => a.nome.localeCompare(b.nome));
+
+    insumosFiltradosCompra = insumosOrdenados.filter(ins => {
+        if (!termo) return true;
+        const nomeNorm = (ins.nome || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        return nomeNorm.includes(termo);
+    });
+
+    indiceSugestaoCompra = insumosFiltradosCompra.length > 0 ? 0 : -1;
+
+    if (insumosFiltradosCompra.length === 0) {
+        listaEl.innerHTML = `<div style="padding: 12px; text-align: center; color: #94a3b8; font-size: 0.84rem;">Nenhum insumo encontrado com "${escaparTextoCompra(inputBusca.value.trim())}".</div>`;
+    } else {
+        listaEl.innerHTML = insumosFiltradosCompra.map((ins, idx) => {
+            const estoqueNum = Number(ins.estoque || 0);
+            const corEstoque = estoqueNum < 0 ? '#ef4444' : '#0891b2';
+            const classeDestaque = idx === indiceSugestaoCompra ? 'destaque' : '';
+            return `
+                <div class="compra-sugestao-item ${classeDestaque}" data-idx="${idx}" onmousedown="event.preventDefault(); selecionarInsumoCompra(${ins.id})">
+                    <div style="min-width: 0;">
+                        <div style="font-weight: 600; color: #1e293b; font-size: 0.9rem;">${escaparTextoCompra(ins.nome)}</div>
+                        <div style="font-size: 0.74rem; color: #64748b;">Custo atual: R$ ${Number(ins.custo || 0).toFixed(4)} / ${ins.unidade}</div>
+                    </div>
+                    <span style="font-size: 0.75rem; font-weight: 700; color: ${corEstoque}; white-space: nowrap;">
+                        ${estoqueNum.toFixed(1)} ${ins.unidade}
+                    </span>
+                </div>
+            `;
+        }).join('');
+    }
+
+    if (mostrarLista) {
+        listaEl.style.display = 'block';
+    }
+}
+
+function aoDigitarBuscaCompra() {
+    const inputBusca = document.getElementById('compra-busca-insumo');
+    const select = document.getElementById('compra-insumo-select');
+    const btnLimpar = document.getElementById('btn-limpar-busca-compra');
+    const labelUnid = document.getElementById('compra-unidade-label');
+
+    if (btnLimpar) {
+        btnLimpar.style.display = inputBusca.value.trim() !== '' ? 'flex' : 'none';
+    }
+
+    // Se o usuário alterou o texto, limpa a seleção anterior até ele escolher um item
+    if (select && select.value) {
+        const insAtual = listaInsumos.find(x => String(x.id) === String(select.value));
+        if (!insAtual || insAtual.nome.toLowerCase() !== inputBusca.value.trim().toLowerCase()) {
+            select.value = '';
+            if (labelUnid) labelUnid.innerText = '';
+            atualizarPreviaCustoCompra();
+        }
+    }
+
+    filtrarInsumosCompra(true);
+}
+
+function agendarFechamentoSugestoesCompra() {
+    timerFecharSugestoesCompra = setTimeout(() => {
+        const listaEl = document.getElementById('compra-lista-sugestoes');
+        if (listaEl) listaEl.style.display = 'none';
+    }, 180);
+}
+
+function limparBuscaInsumoCompra() {
+    const inputBusca = document.getElementById('compra-busca-insumo');
+    const select = document.getElementById('compra-insumo-select');
+    const btnLimpar = document.getElementById('btn-limpar-busca-compra');
+    const labelUnid = document.getElementById('compra-unidade-label');
+
+    if (inputBusca) inputBusca.value = '';
+    if (select) select.value = '';
+    if (btnLimpar) btnLimpar.style.display = 'none';
+    if (labelUnid) labelUnid.innerText = '';
+
+    atualizarPreviaCustoCompra();
+    if (inputBusca) inputBusca.focus();
+    filtrarInsumosCompra(true);
+}
+
+function navegarBuscaCompraTeclado(event) {
+    const listaEl = document.getElementById('compra-lista-sugestoes');
+    if (!listaEl) return;
+
+    if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (listaEl.style.display === 'none') filtrarInsumosCompra(true);
+        if (insumosFiltradosCompra.length === 0) return;
+        indiceSugestaoCompra = (indiceSugestaoCompra + 1) % insumosFiltradosCompra.length;
+        atualizarDestaqueSugestaoCompra();
+    } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (insumosFiltradosCompra.length === 0) return;
+        indiceSugestaoCompra = (indiceSugestaoCompra - 1 + insumosFiltradosCompra.length) % insumosFiltradosCompra.length;
+        atualizarDestaqueSugestaoCompra();
+    } else if (event.key === 'Enter') {
+        event.preventDefault();
+        if (insumosFiltradosCompra.length > 0) {
+            const alvo = insumosFiltradosCompra[indiceSugestaoCompra >= 0 ? indiceSugestaoCompra : 0];
+            if (alvo) selecionarInsumoCompra(alvo.id);
+        }
+    } else if (event.key === 'Escape') {
+        listaEl.style.display = 'none';
+    }
+}
+
+function atualizarDestaqueSugestaoCompra() {
+    const itens = document.querySelectorAll('#compra-lista-sugestoes .compra-sugestao-item');
+    itens.forEach((el, idx) => {
+        if (idx === indiceSugestaoCompra) {
+            el.classList.add('destaque');
+            el.scrollIntoView({ block: 'nearest' });
+        } else {
+            el.classList.remove('destaque');
+        }
+    });
+}
+
+function selecionarInsumoCompra(idInsumo) {
+    const ins = listaInsumos.find(x => Number(x.id) === Number(idInsumo));
+    if (!ins) return;
+
+    const select = document.getElementById('compra-insumo-select');
+    const inputBusca = document.getElementById('compra-busca-insumo');
+    const btnLimpar = document.getElementById('btn-limpar-busca-compra');
+    const listaEl = document.getElementById('compra-lista-sugestoes');
+
+    if (select) select.value = String(ins.id);
+    if (inputBusca) inputBusca.value = ins.nome;
+    if (btnLimpar) btnLimpar.style.display = 'flex';
+    if (listaEl) listaEl.style.display = 'none';
+
+    atualizarUnidadeCompra();
+    atualizarPreviaCustoCompra();
+
+    // Já pula o cursor direto para o campo de Quantidade
+    const inputQtd = document.getElementById('compra-qtd');
+    if (inputQtd) {
+        inputQtd.focus();
+        inputQtd.select();
+    }
+}
+
+function atalhoEnterCompra(event, acao) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (acao === 'lancar') {
+        confirmarLancamentoCompra();
+    } else {
+        const proximo = document.getElementById(acao);
+        if (proximo) {
+            proximo.focus();
+            proximo.select();
+        }
+    }
+}
+
+function atualizarPreviaCustoCompra() {
+    const box = document.getElementById('compra-previa-custo');
+    const select = document.getElementById('compra-insumo-select');
+    if (!box || !select) return;
+
+    const idInsumo = select.value;
+    const ins = listaInsumos.find(x => String(x.id) === String(idInsumo));
+
+    if (!ins) {
+        box.style.display = 'none';
+        box.classList.remove('alerta');
+        return;
+    }
+
+    const custoAtual = Number(ins.custo || 0);
+    const estoqueAtual = Number(ins.estoque || 0);
+    const qtdVal = document.getElementById('compra-qtd')?.value || '';
+    const valorVal = document.getElementById('compra-valor')?.value || '';
+    const qtd = parseFloat(qtdVal.replace(',', '.'));
+    const valorTotal = parseFloat(valorVal.replace(',', '.'));
+
+    box.style.display = 'block';
+    box.classList.remove('alerta');
+
+    if (isNaN(qtd) || qtd <= 0 || valorVal === '' || isNaN(valorTotal) || valorTotal < 0) {
+        box.innerHTML = `
+            📦 Estoque atual: <strong>${estoqueAtual.toFixed(1)} ${ins.unidade}</strong> &nbsp;|&nbsp;
+            Custo atual: <strong>R$ ${custoAtual.toFixed(4)} / ${ins.unidade}</strong>
+        `;
+        return;
+    }
+
+    const novoCusto = valorTotal / qtd;
+    const novoEstoque = estoqueAtual + qtd;
+
+    let badgeVar = '';
+    let avisoErro = '';
+
+    if (custoAtual > 0) {
+        const diffPct = ((novoCusto - custoAtual) / custoAtual) * 100;
+        const corBadge = diffPct > 5 ? '#dc2626' : (diffPct < -5 ? '#16a34a' : '#475569');
+        const sinal = diffPct > 0 ? '+' : '';
+        badgeVar = ` <span style="color: ${corBadge}; font-weight: 700;">(${sinal}${diffPct.toFixed(1)}%)</span>`;
+
+        // Detector de erro de digitação (ex: digitou 5 em vez de 5000 g)
+        if (valorTotal > 0 && (novoCusto >= custoAtual * 3 || novoCusto <= custoAtual / 3)) {
+            box.classList.add('alerta');
+            avisoErro = `<div style="margin-top: 5px; font-weight: 700;">⚠️ Atenção: esse custo está muito diferente do atual! Confira se digitou em <u>${ins.unidade}</u> (ex: 5 Kg = 5000 g).</div>`;
+        }
+    }
+
+    box.innerHTML = `
+        <div>💡 Novo custo: <strong>R$ ${novoCusto.toFixed(4)} / ${ins.unidade}</strong>${badgeVar} <span style="color:#64748b;">(antes: R$ ${custoAtual.toFixed(4)})</span></div>
+        <div style="margin-top: 2px;">📦 Estoque após entrada: <strong>${novoEstoque.toFixed(1)} ${ins.unidade}</strong></div>
+        ${avisoErro}
+    `;
+}
+
+function renderizarHistoricoSessaoCompra() {
+    const listaEl = document.getElementById('compra-sessao-lista');
+    const qtdEl = document.getElementById('compra-sessao-qtd');
+    const totalEl = document.getElementById('compra-sessao-total');
+    const btnFechar = document.getElementById('btn-fechar-compra');
+    if (!listaEl) return;
+
+    const qtd = itensLancadosSessaoCompra.length;
+    const totalGeral = itensLancadosSessaoCompra.reduce((soma, it) => soma + Number(it.valorTotal || 0), 0);
+
+    if (qtdEl) qtdEl.innerText = `${qtd} ${qtd === 1 ? 'item' : 'itens'}`;
+    if (totalEl) totalEl.innerText = `R$ ${totalGeral.toFixed(2).replace('.', ',')}`;
+    if (btnFechar) {
+        btnFechar.innerText = qtd > 0 ? `✅ Concluir e Fechar (${qtd})` : 'Cancelar';
+    }
+
+    if (qtd === 0) {
+        listaEl.innerHTML = `
+            <p style="text-align: center; color: #94a3b8; font-size: 0.82rem; margin: 28px 8px; line-height: 1.45;">
+                Os itens lançados nesta sessão aparecerão aqui para você conferir o total da nota fiscal.
+            </p>
+        `;
+        return;
+    }
+
+    listaEl.innerHTML = itensLancadosSessaoCompra.map(it => {
+        const badgeFin = it.lancarFin
+            ? `<span style="background: #dcfce7; color: #166534; font-size: 0.68rem; font-weight: 700; padding: 1px 6px; border-radius: 6px;">💰 ${it.statusPgto}</span>`
+            : `<span style="background: #f1f5f9; color: #64748b; font-size: 0.68rem; font-weight: 700; padding: 1px 6px; border-radius: 6px;">📦 Só Estoque</span>`;
+
+        return `
+            <div class="compra-sessao-item">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                    <strong style="color: #1e293b;">${escaparTextoCompra(it.nome)}</strong>
+                    <strong style="color: #2e7d32; white-space: nowrap;">R$ ${Number(it.valorTotal).toFixed(2).replace('.', ',')}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px; color: #64748b; font-size: 0.74rem; gap: 6px; flex-wrap: wrap;">
+                    <span>+${Number(it.qtd)} ${it.unidade} (R$ ${Number(it.novoCusto).toFixed(4)}/${it.unidade})</span>
+                    ${badgeFin}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function abrirModalLancamentoCompra() {
+    if (!listaInsumos || listaInsumos.length === 0) {
+        await carregarInsumos();
+    }
+
+    itensLancadosSessaoCompra = [];
+    houveLancamentoCompra = false;
+    popularSelectInsumosCompra();
+
+    const inputBusca = document.getElementById('compra-busca-insumo');
+    if (inputBusca) inputBusca.value = '';
+    const select = document.getElementById('compra-insumo-select');
+    if (select) select.value = '';
+    const btnLimpar = document.getElementById('btn-limpar-busca-compra');
+    if (btnLimpar) btnLimpar.style.display = 'none';
+    const listaSug = document.getElementById('compra-lista-sugestoes');
+    if (listaSug) listaSug.style.display = 'none';
+    const toast = document.getElementById('compra-toast-feedback');
+    if (toast) toast.style.display = 'none';
 
     document.getElementById('compra-qtd').value = '';
     document.getElementById('compra-valor').value = '';
     document.getElementById('compra-unidade-label').innerText = '';
-    
+    atualizarPreviaCustoCompra();
+    renderizarHistoricoSessaoCompra();
+
     if (document.getElementById('compra-fin-data')) {
         document.getElementById('compra-fin-data').value = new Date().toLocaleDateString('en-CA');
     }
@@ -2111,21 +2437,38 @@ async function abrirModalLancamentoCompra() {
 
     await carregarDadosFinanceirosCompra();
     toggleCamposFinanceiroCompra();
-    
+
     document.getElementById('modal-lancamento-compra').style.display = 'flex';
+    setTimeout(() => {
+        if (inputBusca) inputBusca.focus();
+    }, 60);
 }
 
-function fecharModalLancamentoCompra() {
+async function fecharModalLancamentoCompra() {
     document.getElementById('modal-lancamento-compra').style.display = 'none';
+    const listaSug = document.getElementById('compra-lista-sugestoes');
+    if (listaSug) listaSug.style.display = 'none';
+
+    // Atualiza Produtos, Fichas Técnicas e Precificação uma única vez ao concluir os lançamentos
+    if (houveLancamentoCompra) {
+        houveLancamentoCompra = false;
+        await carregarTudo();
+        await carregarInsumos();
+        const termo = document.getElementById('filtro-insumos-gestao') ? document.getElementById('filtro-insumos-gestao').value : '';
+        renderizarInsumosAdmin(termo);
+    }
 }
 
 // Mágica de UX: Atualiza a unidade (g/ml/un) E adivinha a subconta do CMV pelo nome do insumo!
 function atualizarUnidadeCompra() {
     const select = document.getElementById('compra-insumo-select');
+    if (!select || select.selectedIndex < 0) return;
     const opcaoSelecionada = select.options[select.selectedIndex];
+    if (!opcaoSelecionada) return;
+
     const unidade = opcaoSelecionada.getAttribute('data-unidade');
     const nomeInsumo = (opcaoSelecionada.getAttribute('data-nome') || '').toUpperCase();
-    
+
     if (unidade) {
         document.getElementById('compra-unidade-label').innerText = `(em ${unidade})`;
     }
@@ -2159,29 +2502,44 @@ function atualizarUnidadeCompra() {
 
 async function confirmarLancamentoCompra() {
     const select = document.getElementById('compra-insumo-select');
-    const idInsumo = select.value;
+    const idInsumo = select ? select.value : '';
     const qtdStr = document.getElementById('compra-qtd').value;
     const valorStr = document.getElementById('compra-valor').value;
 
-    if (!idInsumo) return alert("⚠️ Selecione qual ingrediente você está comprando.");
-    
+    if (!idInsumo) {
+        const inputBusca = document.getElementById('compra-busca-insumo');
+        if (inputBusca) inputBusca.focus();
+        return alert("⚠️ Pesquise e clique em qual ingrediente você está comprando.");
+    }
+
     const qtd = parseFloat(qtdStr.replace(',', '.'));
-    if (isNaN(qtd) || qtd <= 0) return alert("⚠️ Preencha uma quantidade válida maior que zero.");
+    if (isNaN(qtd) || qtd <= 0) {
+        document.getElementById('compra-qtd').focus();
+        return alert("⚠️ Preencha uma quantidade válida maior que zero.");
+    }
 
     const valorTotal = parseFloat(valorStr.replace(',', '.'));
-    if (isNaN(valorTotal) || valorTotal < 0) return alert("⚠️ Preencha o valor total pago na nota fiscal.");
+    if (isNaN(valorTotal) || valorTotal < 0) {
+        document.getElementById('compra-valor').focus();
+        return alert("⚠️ Preencha o valor total pago neste item.");
+    }
 
     const lancarFin = document.getElementById('compra-lancar-fin')?.checked || false;
     const categoriaId = document.getElementById('compra-fin-categoria')?.value || null;
     const contaId = document.getElementById('compra-fin-conta')?.value || null;
     const statusPgto = document.getElementById('compra-fin-status')?.value || 'Pago';
     const dataVenc = document.getElementById('compra-fin-data')?.value || new Date().toLocaleDateString('en-CA');
+    const manterAberto = document.getElementById('compra-manter-aberto')?.checked !== false;
 
     if (lancarFin && (!categoriaId || !contaId)) {
         return alert("⚠️ Selecione a Categoria do CMV e o Banco para lançar no Financeiro.");
     }
 
-    const btn = document.querySelector('#modal-lancamento-compra .btn-salvar');
+    const insumoObj = listaInsumos.find(x => String(x.id) === String(idInsumo));
+    const nomeInsumo = insumoObj ? insumoObj.nome : 'Insumo';
+    const unidadeInsumo = insumoObj ? insumoObj.unidade : '';
+
+    const btn = document.getElementById('btn-confirmar-compra') || document.querySelector('#modal-lancamento-compra .btn-salvar');
     const txtOriginal = btn.innerText;
     btn.innerText = '⏳ Lançando...';
     btn.disabled = true;
@@ -2200,17 +2558,49 @@ async function confirmarLancamentoCompra() {
                 data_vencimento: dataVenc
             })
         });
-        
+
         if (res.ok) {
-            alert(lancarFin
-                ? `✅ Nota Lançada! Estoque abastecido, fichas técnicas recalculadas e despesa registrada no Financeiro!`
-                : `✅ Nota Lançada! Estoque e custos da ficha técnica atualizados.`);
-            fecharModalLancamentoCompra();
-            await carregarTudo();
+            houveLancamentoCompra = true;
+
+            itensLancadosSessaoCompra.unshift({
+                id: idInsumo,
+                nome: nomeInsumo,
+                qtd: qtd,
+                unidade: unidadeInsumo,
+                valorTotal: valorTotal,
+                novoCusto: valorTotal / qtd,
+                lancarFin: lancarFin,
+                statusPgto: statusPgto
+            });
+
+            // Atualiza a lista de insumos em segundo plano para refletir o novo estoque/custo imediatamente
             await carregarInsumos();
-            
+            popularSelectInsumosCompra();
             const termo = document.getElementById('filtro-insumos-gestao') ? document.getElementById('filtro-insumos-gestao').value : '';
             renderizarInsumosAdmin(termo);
+            renderizarHistoricoSessaoCompra();
+
+            if (manterAberto) {
+                // Limpa apenas o item atual e mantém Banco, Data, Status e Financeiro prontos para o próximo!
+                select.value = '';
+                const inputBusca = document.getElementById('compra-busca-insumo');
+                if (inputBusca) inputBusca.value = '';
+                const btnLimpar = document.getElementById('btn-limpar-busca-compra');
+                if (btnLimpar) btnLimpar.style.display = 'none';
+
+                document.getElementById('compra-qtd').value = '';
+                document.getElementById('compra-valor').value = '';
+                document.getElementById('compra-unidade-label').innerText = '';
+                atualizarPreviaCustoCompra();
+
+                mostrarToastCompra(lancarFin
+                    ? `✅ <strong>${escaparTextoCompra(nomeInsumo)}</strong> lançado no estoque e no Financeiro! Digite o próximo item.`
+                    : `✅ <strong>${escaparTextoCompra(nomeInsumo)}</strong> lançado no estoque! Digite o próximo item.`);
+
+                if (inputBusca) inputBusca.focus();
+            } else {
+                await fecharModalLancamentoCompra();
+            }
         } else {
             alert("❌ Erro ao atualizar o estoque no servidor.");
         }
