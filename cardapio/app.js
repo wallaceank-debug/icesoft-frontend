@@ -277,29 +277,70 @@ function obterOrdemDasCategorias(listaProdutosAtual) {
     return [...categoriasPermitidas, ...categoriasExtras];
 }
 
+const NOME_CATEGORIA_OFERTAS = '🔥 Ofertas de Hoje';
+
+function produtoPertenceACategoria(p, catNome) {
+    let catPrincipal = (p.categoria && p.categoria !== 'null') ? p.categoria : 'Diversos';
+    if (catPrincipal === catNome) return true;
+
+    if (p.categorias_adicionais) {
+        try {
+            let extras = typeof p.categorias_adicionais === 'string' ? JSON.parse(p.categorias_adicionais) : p.categorias_adicionais;
+            if (Array.isArray(extras) && extras.includes(catNome)) return true;
+        } catch(e) {}
+    }
+    return false;
+}
+
+function obterProdutosEmOfertaVisiveis(lista, categoriasOrdenadas) {
+    return lista.filter(p => {
+        if (!isPromocaoAtivaAgora(p)) return false;
+        return categoriasOrdenadas.some(catNome => produtoPertenceACategoria(p, catNome));
+    });
+}
+
 function renderizarCardapio(lista) {
     const container = document.getElementById('lista-produtos');
     container.innerHTML = '<h2 style="margin-bottom: 16px; color: #0f172a; font-weight: 800;">Cardápio</h2>';
 
     const categoriasOrdenadas = obterOrdemDasCategorias(lista);
-    let primeiraVisivel = true;
+    const inputBuscaEl = document.getElementById('busca-produtos');
+    const estaBuscando = inputBuscaEl && inputBuscaEl.value.trim() !== '';
 
+    const secoesParaRenderizar = [];
+
+    // 🔥 CATEGORIA AUTOMÁTICA NO TOPO (Só aparece se houver ofertas ativas agora e fora da busca)
+    if (!estaBuscando) {
+        const produtosEmOferta = obterProdutosEmOfertaVisiveis(lista, categoriasOrdenadas);
+        if (produtosEmOferta.length > 0) {
+            secoesParaRenderizar.push({
+                nome: NOME_CATEGORIA_OFERTAS,
+                produtos: produtosEmOferta,
+                isOfertasTopo: true,
+                qtdPromos: produtosEmOferta.length
+            });
+        }
+    }
+
+    // Categorias normais do cardápio
     categoriasOrdenadas.forEach((catNome) => {
-        const produtosDestaCategoria = lista.filter(p => {
-            let catPrincipal = (p.categoria && p.categoria !== 'null') ? p.categoria : 'Diversos';
-            if (catPrincipal === catNome) return true;
-
-            if (p.categorias_adicionais) {
-                try {
-                    let extras = typeof p.categorias_adicionais === 'string' ? JSON.parse(p.categorias_adicionais) : p.categorias_adicionais;
-                    if (Array.isArray(extras) && extras.includes(catNome)) return true;
-                } catch(e) {}
-            }
-            return false;
-        });
-        
+        const produtosDestaCategoria = lista.filter(p => produtoPertenceACategoria(p, catNome));
         if (produtosDestaCategoria.length === 0) return;
 
+        const qtdPromos = produtosDestaCategoria.filter(p => isPromocaoAtivaAgora(p)).length;
+        secoesParaRenderizar.push({
+            nome: catNome,
+            produtos: produtosDestaCategoria,
+            isOfertasTopo: false,
+            qtdPromos: qtdPromos
+        });
+    });
+
+    let primeiraVisivel = true;
+
+    secoesParaRenderizar.forEach((secao) => {
+        const catNome = secao.nome;
+        const produtosDestaCategoria = secao.produtos;
         const catId = 'categoria-' + catNome.replace(/[^a-zA-Z0-9]/g, '');
         const conteudoId = 'conteudo-' + catId;
 
@@ -415,11 +456,29 @@ function renderizarCardapio(lista) {
         const displayInicial = isPrimeira ? 'block' : 'none';
         const rotacaoSeta = isPrimeira ? 'transform: rotate(180deg);' : 'transform: rotate(0deg);';
 
+        // Classe e selo de curiosidade com quantidade de itens em oferta
+        const classePromoHeader = secao.isOfertasTopo
+            ? 'categoria-ofertas-topo'
+            : (secao.qtdPromos > 0 ? 'categoria-com-promo' : '');
+
+        let badgePromoCategoria = '';
+        if (secao.qtdPromos > 0) {
+            const textoQtdOfertas = secao.qtdPromos === 1 ? '1 oferta' : `${secao.qtdPromos} ofertas`;
+            badgePromoCategoria = secao.isOfertasTopo
+                ? `<span class="badge-cat-promo badge-cat-promo-topo">${textoQtdOfertas}</span>`
+                : `<span class="badge-cat-promo">🔥 ${textoQtdOfertas}</span>`;
+        }
+
+        const catNomeSeguro = catNome.replace(/"/g, '&quot;');
+
         container.innerHTML += `
             <div style="margin-bottom: 18px;">
-                <h3 id="${catId}" onclick="toggleCategoriaCardapio('${conteudoId}', this)" style="color: #0f172a; margin: 0 0 10px 0; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 1.05rem; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; border-left: 5px solid var(--cor-primaria, #e91e63); user-select: none;">
-                    <span style="flex: 1; padding-right: 15px; line-height: 1.3; word-break: break-word; font-weight: 800;">${catNome}</span>
-                    <span class="seta-categoria" style="transition: transform 0.3s; color: var(--cor-primaria, #e91e63); font-size: 1.05rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; ${rotacaoSeta}">▼</span>
+                <h3 id="${catId}" data-categoria="${catNomeSeguro}" class="${classePromoHeader}" onclick="toggleCategoriaCardapio('${conteudoId}', this)" style="margin: 0 0 10px 0; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; font-size: 1.05rem; border-radius: 16px; user-select: none;">
+                    <span style="flex: 1; padding-right: 6px; line-height: 1.3; word-break: break-word; font-weight: 800;">${catNome}</span>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+                        ${badgePromoCategoria}
+                        <span class="seta-categoria" style="transition: transform 0.3s; font-size: 1.05rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; ${rotacaoSeta}">▼</span>
+                    </div>
                 </h3>
                 
                 <div id="${conteudoId}" style="display: ${displayInicial}; padding: 2px 0;">
@@ -2350,9 +2409,6 @@ window.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ==========================================
-// 🎨 DESENHA O MENU DE CATEGORIAS DINÂMICO (DROPDOWN)
-// ==========================================
-// ==========================================
 // 🎨 MENU DE CATEGORIAS EM PÍLULAS DESLIZANTES
 // ==========================================
 function renderizarMenuCategorias(lista) {
@@ -2360,25 +2416,34 @@ function renderizarMenuCategorias(lista) {
     if (!container) return;
 
     const categoriasOrdenadas = obterOrdemDasCategorias(lista);
-    let categoriasComProduto = [];
+    const produtosEmOferta = obterProdutosEmOfertaVisiveis(lista, categoriasOrdenadas);
+    let pilulas = [];
 
-    // Filtra apenas categorias que possuem produtos ativos hoje
-    categoriasOrdenadas.forEach(catNome => {
-        const temProduto = lista.some(p => {
-            let catPrincipal = (p.categoria && p.categoria !== 'null') ? p.categoria : 'Diversos';
-            if (catPrincipal === catNome) return true;
-            if (p.categorias_adicionais) {
-                try {
-                    let extras = typeof p.categorias_adicionais === 'string' ? JSON.parse(p.categorias_adicionais) : p.categorias_adicionais;
-                    if (Array.isArray(extras) && extras.includes(catNome)) return true;
-                } catch(e) {}
-            }
-            return false;
+    // 🔥 Primeira pílula automática se houver ofertas ativas no momento
+    if (produtosEmOferta.length > 0) {
+        pilulas.push({
+            nome: NOME_CATEGORIA_OFERTAS,
+            label: '🔥 Ofertas',
+            isOfertasTopo: true,
+            qtdPromos: produtosEmOferta.length
         });
-        if (temProduto) categoriasComProduto.push(catNome);
+    }
+
+    // Filtra apenas categorias que possuem produtos ativos hoje e conta quantos estão em oferta
+    categoriasOrdenadas.forEach(catNome => {
+        const produtosCat = lista.filter(p => produtoPertenceACategoria(p, catNome));
+        if (produtosCat.length > 0) {
+            const qtdPromos = produtosCat.filter(p => isPromocaoAtivaAgora(p)).length;
+            pilulas.push({
+                nome: catNome,
+                label: catNome,
+                isOfertasTopo: false,
+                qtdPromos: qtdPromos
+            });
+        }
     });
 
-    if (categoriasComProduto.length === 0) return;
+    if (pilulas.length === 0) return;
 
     // Injeta o estilo para ocultar a barra de rolagem feia mantendo o deslize suave no dedo
     if (!document.getElementById('estilo-pilulas-categorias')) {
@@ -2393,22 +2458,27 @@ function renderizarMenuCategorias(lista) {
     }
 
     // Constrói as pílulas horizontais (a primeira já nasce ativa)
-    let htmlPilulas = categoriasComProduto.map((catNome, idx) => {
-        const catIdLimpo = catNome.replace(/[^a-zA-Z0-9]/g, '');
-        const isAtiva = idx === 0;
-        
-        const bg = isAtiva ? 'var(--cor-primaria, #e91e63)' : '#ffffff';
-        const cor = isAtiva ? '#ffffff' : '#475569';
-        const borda = isAtiva ? 'var(--cor-primaria, #e91e63)' : '#e2e8f0';
-        const sombra = isAtiva ? '0 4px 12px rgba(233, 30, 99, 0.25)' : '0 2px 5px rgba(15, 23, 42, 0.03)';
+    let htmlPilulas = pilulas.map((item, idx) => {
+        const catIdLimpo = item.nome.replace(/[^a-zA-Z0-9]/g, '');
+        const classes = ['pilula-categoria-btn'];
+        if (idx === 0) classes.push('ativa');
+        if (item.isOfertasTopo) classes.push('pilula-ofertas-topo');
+        else if (item.qtdPromos > 0) classes.push('pilula-com-promo');
+
+        let badgePilula = '';
+        if (item.isOfertasTopo) {
+            badgePilula = `<span class="badge-pilula-qtd">${item.qtdPromos}</span>`;
+        } else if (item.qtdPromos > 0) {
+            badgePilula = `<span class="badge-pilula-promo">OFF</span>`;
+        }
 
         return `
             <button type="button"
                 id="pilula-cat-${catIdLimpo}"
-                class="pilula-categoria-btn"
-                onclick="selecionarCategoriaPilula('${catNome.replace(/'/g, "\\'")}')"
-                style="flex: 0 0 auto; min-height: 44px; padding: 8px 18px; border-radius: 999px; border: 1.5px solid ${borda}; background: ${bg}; color: ${cor}; box-shadow: ${sombra}; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-weight: 700; font-size: 0.88rem; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; outline: none;">
-                ${catNome}
+                class="${classes.join(' ')}"
+                onclick="selecionarCategoriaPilula('${item.nome.replace(/'/g, "\\'")}')"
+                style="flex: 0 0 auto; min-height: 44px; padding: 8px 18px; border-radius: 999px; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-weight: 700; font-size: 0.88rem; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; outline: none;">
+                ${item.label}${badgePilula}
             </button>
         `;
     }).join('');
@@ -2425,19 +2495,11 @@ window.destacarPilulaAtiva = function(catNome) {
     const catIdLimpo = catNome.replace(/[^a-zA-Z0-9]/g, '');
     const todasPilulas = document.querySelectorAll('.pilula-categoria-btn');
     
-    todasPilulas.forEach(btn => {
-        btn.style.background = '#ffffff';
-        btn.style.color = '#475569';
-        btn.style.borderColor = '#e2e8f0';
-        btn.style.boxShadow = '0 2px 5px rgba(15, 23, 42, 0.03)';
-    });
+    todasPilulas.forEach(btn => btn.classList.remove('ativa'));
 
     const pilulaAlvo = document.getElementById(`pilula-cat-${catIdLimpo}`);
     if (pilulaAlvo) {
-        pilulaAlvo.style.background = 'var(--cor-primaria, #e91e63)';
-        pilulaAlvo.style.color = '#ffffff';
-        pilulaAlvo.style.borderColor = 'var(--cor-primaria, #e91e63)';
-        pilulaAlvo.style.boxShadow = '0 4px 12px rgba(233, 30, 99, 0.25)';
+        pilulaAlvo.classList.add('ativa');
         
         // Desliza a barra horizontalmente para deixar a pílula clicada centralizada na tela
         pilulaAlvo.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
@@ -2464,8 +2526,8 @@ window.toggleCategoriaCardapio = function(conteudoId, elementoHeader) {
         if (seta) seta.style.transform = 'rotate(180deg)';
 
         // Sincroniza a pílula lá no topo quando o cliente abre a categoria manualmente
-        const tituloSpan = elementoHeader.querySelector('span:first-child');
-        if (tituloSpan) destacarPilulaAtiva(tituloSpan.innerText.trim());
+        const nomeCat = elementoHeader.getAttribute('data-categoria') || (elementoHeader.querySelector('span:first-child') ? elementoHeader.querySelector('span:first-child').innerText.trim() : '');
+        if (nomeCat) destacarPilulaAtiva(nomeCat);
     } else {
         conteudo.style.display = 'none';
         if (seta) seta.style.transform = 'rotate(0deg)';

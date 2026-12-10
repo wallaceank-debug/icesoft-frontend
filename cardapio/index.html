@@ -182,6 +182,132 @@
             transform: scale(0.99);
         }
 
+        h3[id^="categoria-"] .seta-categoria {
+            color: var(--cor-primaria, #e91e63);
+        }
+
+        /* Destaque verde suave para categorias fechadas com itens em oferta */
+        h3[id^="categoria-"].categoria-com-promo {
+            background: #f0fdf4 !important;
+            border: 1px solid #86efac !important;
+            border-left: 5px solid #10b981 !important;
+            color: #065f46 !important;
+        }
+
+        h3[id^="categoria-"].categoria-com-promo .seta-categoria {
+            color: #10b981 !important;
+        }
+
+        /* Destaque especial para a categoria automática "🔥 Ofertas de Hoje" no topo */
+        h3[id^="categoria-"].categoria-ofertas-topo {
+            background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+            border: 1.5px solid #34d399 !important;
+            border-left: 5px solid #059669 !important;
+            color: #065f46 !important;
+            box-shadow: 0 6px 18px -4px rgba(16, 185, 129, 0.22) !important;
+        }
+
+        h3[id^="categoria-"].categoria-ofertas-topo .seta-categoria {
+            color: #059669 !important;
+        }
+
+        /* Selo com quantidade de itens na barra da categoria */
+        .badge-cat-promo {
+            background: #10b981;
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 999px;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.28);
+            letter-spacing: 0.01em;
+        }
+
+        .badge-cat-promo-topo {
+            background: #059669;
+        }
+
+        /* Pílulas do menu superior de categorias */
+        .pilula-categoria-btn {
+            background: #ffffff;
+            color: #475569;
+            border: 1.5px solid #e2e8f0;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.03);
+        }
+
+        .pilula-categoria-btn.ativa {
+            background: var(--cor-primaria, #e91e63);
+            color: #ffffff;
+            border-color: var(--cor-primaria, #e91e63);
+            box-shadow: 0 4px 12px rgba(233, 30, 99, 0.25);
+        }
+
+        .pilula-categoria-btn.pilula-com-promo {
+            background: #f0fdf4;
+            color: #065f46;
+            border-color: #6ee7b7;
+        }
+
+        .pilula-categoria-btn.pilula-com-promo.ativa {
+            background: #10b981;
+            color: #ffffff;
+            border-color: #10b981;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        }
+
+        .pilula-categoria-btn.pilula-ofertas-topo {
+            background: #ecfdf5;
+            color: #047857;
+            border-color: #34d399;
+        }
+
+        .pilula-categoria-btn.pilula-ofertas-topo.ativa {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: #ffffff;
+            border-color: #059669;
+            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+        }
+
+        .badge-pilula-promo {
+            background: #10b981;
+            color: #ffffff;
+            font-size: 0.62rem;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 999px;
+            margin-left: 6px;
+            letter-spacing: 0.03em;
+        }
+
+        .pilula-categoria-btn.ativa .badge-pilula-promo {
+            background: rgba(255, 255, 255, 0.24);
+            color: #ffffff;
+        }
+
+        .badge-pilula-qtd {
+            background: #059669;
+            color: #ffffff;
+            font-size: 0.68rem;
+            font-weight: 800;
+            min-width: 19px;
+            height: 19px;
+            padding: 0 6px;
+            border-radius: 999px;
+            margin-left: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pilula-categoria-btn.ativa .badge-pilula-qtd {
+            background: rgba(255, 255, 255, 0.24);
+            color: #ffffff;
+        }
+
         /* Card de Produto Individual */
         .produto-card {
             background: #ffffff !important;
@@ -775,6 +901,40 @@
         body.tema-black-friday #tela-login-clube strong[style*="#0e7490"],
         body.tema-black-friday #vitrine-troca-clube h3 {
             color: #22d3ee !important;
+        }
+
+        body.tema-black-friday h3[id^="categoria-"].categoria-com-promo,
+        body.tema-black-friday h3[id^="categoria-"].categoria-ofertas-topo {
+            background: linear-gradient(135deg, #10251e 0%, #153229 100%) !important;
+            border: 1px solid rgba(52, 211, 153, 0.45) !important;
+            border-left: 5px solid #34d399 !important;
+            color: #ecfdf5 !important;
+        }
+
+        body.tema-black-friday h3[id^="categoria-"].categoria-com-promo .seta-categoria,
+        body.tema-black-friday h3[id^="categoria-"].categoria-ofertas-topo .seta-categoria {
+            color: #34d399 !important;
+        }
+
+        body.tema-black-friday .pilula-categoria-btn.ativa {
+            background: linear-gradient(135deg, var(--cor-primaria, #e91e63), #be185d) !important;
+            color: #ffffff !important;
+            border-color: #fbbf24 !important;
+            box-shadow: 0 4px 16px rgba(233, 30, 99, 0.45) !important;
+        }
+
+        body.tema-black-friday .pilula-categoria-btn.pilula-com-promo,
+        body.tema-black-friday .pilula-categoria-btn.pilula-ofertas-topo {
+            background: #10251e !important;
+            color: #a7f3d0 !important;
+            border-color: rgba(52, 211, 153, 0.45) !important;
+        }
+
+        body.tema-black-friday .pilula-categoria-btn.pilula-com-promo.ativa,
+        body.tema-black-friday .pilula-categoria-btn.pilula-ofertas-topo.ativa {
+            background: linear-gradient(135deg, #10b981, #059669) !important;
+            color: #ffffff !important;
+            border-color: #6ee7b7 !important;
         }
     </style>
    
@@ -1515,6 +1675,6 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
     </div>
 
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-    <script src="./app.js?v=2.4"></script>
+    <script src="./app.js?v=2.5"></script>
 </body>
 </html>
