@@ -188,6 +188,7 @@ async function duplicarProduto(id) {
         categorias_adicionais: p.categorias_adicionais || [],
         grupos_ids: p.grupos_ids || [],
         limites_grupos: p.limites_grupos || {},
+        minimos_grupos: p.minimos_grupos || {},
         imagem_url: p.imagem_url || "",
         venda_por_peso: Boolean(p.venda_por_peso),
         custo: Number(p.custo) || 0,
@@ -623,7 +624,8 @@ function abrirModalProduto(id = null) {
     };
 
     gruposSelecionadosTemporarios = []; 
-    window.limitesGruposTemporarios = {}; // NOVO: Armazena os limites personalizados
+    window.limitesGruposTemporarios = {}; // Armazena as quantidades máximas personalizadas
+    window.minimosGruposTemporarios = {}; // Armazena as quantidades mínimas personalizadas
 
     if (id) { 
         const p = listaProdutos.find(x => x.id === id);
@@ -674,8 +676,9 @@ function abrirModalProduto(id = null) {
         if(typeof atualizarResumoInsumos === 'function') atualizarResumoInsumos('prod-resumo-insumos', insJsonProd);
 
         gruposSelecionadosTemporarios = p.grupos_ids ? [...p.grupos_ids] : [];
-        // 👇 NOVO: Carrega os limites salvos do banco
-        window.limitesGruposTemporarios = (typeof p.limites_grupos === 'string' ? JSON.parse(p.limites_grupos) : p.limites_grupos) || {};
+        // 👇 Carrega os limites (Máx) e mínimos (Mín) salvos do banco
+        window.limitesGruposTemporarios = (typeof p.limites_grupos === 'string' ? JSON.parse(p.limites_grupos) : (p.limites_grupos ? { ...p.limites_grupos } : {})) || {};
+        window.minimosGruposTemporarios = (typeof p.minimos_grupos === 'string' ? JSON.parse(p.minimos_grupos) : (p.minimos_grupos ? { ...p.minimos_grupos } : {})) || {};
 
         // Promoções
         const tipoPromo = p.tipo_promocao || 'nenhuma';
@@ -730,7 +733,8 @@ function abrirModalProduto(id = null) {
         preencherSeguro('prod-custo', 0);
         preencherSeguro('prod-insumos-json', '[]');
         if(typeof atualizarResumoInsumos === 'function') atualizarResumoInsumos('prod-resumo-insumos', '[]');
-        window.limitesGruposTemporarios = {}; // 👇 NOVO: Zera para produto novo
+        window.limitesGruposTemporarios = {}; // Zera para produto novo
+        window.minimosGruposTemporarios = {}; // Zera para produto novo
 
         const radioNenhuma = document.querySelector('input[name="tipo_promocao"][value="nenhuma"]');
         if(radioNenhuma) radioNenhuma.checked = true;
@@ -753,33 +757,49 @@ function abrirModalProduto(id = null) {
 
 let grupoArrastadoIndex = null;
 
+function atualizarQtdGrupoTemp(idGrupo, tipo, valor) {
+    const num = parseInt(valor);
+    if (tipo === 'min') {
+        window.minimosGruposTemporarios[idGrupo] = isNaN(num) || num < 0 ? 0 : num;
+    } else {
+        window.limitesGruposTemporarios[idGrupo] = isNaN(num) || num < 1 ? 1 : num;
+    }
+}
+
 function renderizarSelecaoGrupos() {
     const container = document.getElementById('container-checkbox-grupos');
     if(!container) return;
 
-    container.innerHTML = '<p style="font-size:0.8rem; color:#666; margin-bottom:10px;">Marque os grupos e arraste (☰) para montar o roteiro do cliente:</p>';
+    container.innerHTML = '<p style="font-size:0.8rem; color:#666; margin-bottom:10px;">Marque os grupos e arraste (☰) para montar o roteiro do cliente (Qtd Mín = 0 deixa opcional neste produto):</p>';
 
     const gruposMarcados = gruposSelecionadosTemporarios.map(id => listaGrupos.find(g => g.id === id)).filter(g => g);
     const gruposDesmarcados = listaGrupos.filter(g => !gruposSelecionadosTemporarios.includes(g.id));
 
     gruposMarcados.forEach((g, index) => {
-        // 👇 NOVO: Descobre se tem limite personalizado ou usa o padrão do grupo
+        // Descobre se tem mínimo/máximo personalizado ou usa o padrão do grupo
         const limiteAtual = window.limitesGruposTemporarios[g.id] !== undefined ? window.limitesGruposTemporarios[g.id] : g.limite;
+        const minimoAtual = window.minimosGruposTemporarios[g.id] !== undefined ? window.minimosGruposTemporarios[g.id] : (g.obrigatorio ? 1 : 0);
 
         container.innerHTML += `
             <div draggable="true"
                  ondragstart="dragStartGrupo(${index})"
                  ondragover="dragOverGrupo(event)"
                  ondrop="dropGrupo(${index})"
-                 style="display:flex; align-items:center; justify-content:space-between; background:#e0f7fa; padding:10px; border-radius:8px; margin-bottom:5px; border: 1px solid #00bcd4; cursor: grab; transition: 0.2s;">
-                <label style="cursor:pointer; display:flex; align-items:center; gap:10px; flex:1; margin: 0;">
+                 style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:#e0f7fa; padding:10px; border-radius:8px; margin-bottom:5px; border: 1px solid #00bcd4; cursor: grab; transition: 0.2s;">
+                <label style="cursor:pointer; display:flex; align-items:center; gap:10px; flex:1; min-width:170px; margin: 0;">
                     <span style="color: #00bcd4; font-size: 1.2rem; cursor: grab;">☰</span>
                     <input type="checkbox" value="${g.id}" checked onchange="toggleGrupoNoProduto(${g.id})" style="width: 18px; height: 18px; accent-color: #00bcd4;">
                     <strong style="color: #00838f;">${g.nome}</strong>
                 </label>
-                <div style="display: flex; align-items: center; gap: 5px;">
-                    <span style="font-size: 0.75rem; color: #00838f; font-weight: bold;">Qtd Máx:</span>
-                    <input type="number" class="input-limite-custom" data-grupo-id="${g.id}" value="${limiteAtual}" min="1" style="width: 50px; padding: 5px; border: 1px solid #00bcd4; border-radius: 4px; text-align: center; outline: none; font-weight: bold;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 4px;" title="0 = Opcional. 1 ou mais = Obrigatório escolher pelo menos essa quantidade">
+                        <span style="font-size: 0.75rem; color: #00838f; font-weight: bold;">Qtd Mín:</span>
+                        <input type="number" class="input-minimo-custom" data-grupo-id="${g.id}" value="${minimoAtual}" min="0" oninput="atualizarQtdGrupoTemp(${g.id}, 'min', this.value)" style="width: 50px; padding: 5px; border: 1px solid #00bcd4; border-radius: 4px; text-align: center; outline: none; font-weight: bold;">
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 4px;">
+                        <span style="font-size: 0.75rem; color: #00838f; font-weight: bold;">Qtd Máx:</span>
+                        <input type="number" class="input-limite-custom" data-grupo-id="${g.id}" value="${limiteAtual}" min="1" oninput="atualizarQtdGrupoTemp(${g.id}, 'max', this.value)" style="width: 50px; padding: 5px; border: 1px solid #00bcd4; border-radius: 4px; text-align: center; outline: none; font-weight: bold;">
+                    </div>
                 </div>
             </div>
         `;
@@ -892,12 +912,34 @@ async function salvarProduto() {
     const gruposSelecionados = gruposSelecionadosTemporarios;
     const categoriasExtras = Array.from(document.querySelectorAll('.check-cat-adicional:checked')).map(cb => cb.value);
 
-    // 👇 NOVO: Captura os limites personalizados digitados na tela
+    // 👇 Captura os limites (Máx) e mínimos (Mín) personalizados digitados na tela
     const limitesPersonalizados = {};
+    const minimosPersonalizados = {};
+    let erroMinMax = null;
+
     document.querySelectorAll('.input-limite-custom').forEach(input => {
         const gId = input.getAttribute('data-grupo-id');
         limitesPersonalizados[gId] = parseInt(input.value) || 1;
     });
+
+    document.querySelectorAll('.input-minimo-custom').forEach(input => {
+        const gId = input.getAttribute('data-grupo-id');
+        const minVal = parseInt(input.value);
+        const minSeguro = isNaN(minVal) || minVal < 0 ? 0 : minVal;
+        const maxVal = limitesPersonalizados[gId] || 1;
+
+        if (minSeguro > maxVal) {
+            const grp = listaGrupos.find(g => String(g.id) === String(gId));
+            erroMinMax = `⚠️ No grupo "${grp ? grp.nome : gId}", a Qtd Mín (${minSeguro}) não pode ser maior que a Qtd Máx (${maxVal})!`;
+        }
+        minimosPersonalizados[gId] = minSeguro;
+    });
+
+    if (erroMinMax) {
+        alert(erroMinMax);
+        if (btn) { btn.innerText = textoOriginal; btn.disabled = false; }
+        return;
+    }
 
     const dados = {
         nome: nome,
@@ -921,6 +963,7 @@ async function salvarProduto() {
         custo: parseFloat(lerSeguro('prod-custo')) || 0,
         insumos_json: lerSeguro('prod-insumos-json', '[]'),
         limites_grupos: limitesPersonalizados,
+        minimos_grupos: minimosPersonalizados,
         // 👇 NOVO: Disparando a configuração do Clube Icesoft
         pontos_ganhos: parseInt(lerSeguro('prod-pontos-ganhos')) || 0,
         pontos_resgate: parseInt(lerSeguro('prod-pontos-resgate')) || 0,

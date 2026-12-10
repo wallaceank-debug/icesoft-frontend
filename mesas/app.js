@@ -351,6 +351,130 @@ function verificarAdicaoMesa(id) {
     abrirModalEscolhaMesa(produtoAdicionado);
 }
 
+// 👇 Lê a quantidade MÁXIMA configurada no produto (ou usa a padrão do grupo)
+function obterLimiteDoGrupoNoProdutoMesa(grupoId, produtoRef = produtoEmSelecaoMesa) {
+    const prod = produtoRef || produtoEmSelecaoMesa;
+    if (!prod) return 1;
+
+    let limitesCustomizados = {};
+    try {
+        limitesCustomizados = typeof prod.limites_grupos === 'string'
+            ? JSON.parse(prod.limites_grupos)
+            : (prod.limites_grupos || {});
+    } catch(e) {}
+
+    if (limitesCustomizados[grupoId] !== undefined && limitesCustomizados[grupoId] !== null && limitesCustomizados[grupoId] !== '') {
+        return Math.max(1, Number(limitesCustomizados[grupoId]) || 1);
+    }
+
+    const grupo = gruposGlobais.find(g => Number(g.id) === Number(grupoId));
+    return grupo ? Math.max(1, Number(grupo.limite) || 1) : 1;
+}
+
+// 👇 Lê a quantidade MÍNIMA configurada no produto (ou usa a chavinha Obrigatório do grupo)
+function obterMinimoDoGrupoNoProdutoMesa(grupoId, produtoRef = produtoEmSelecaoMesa) {
+    const prod = produtoRef || produtoEmSelecaoMesa;
+    if (!prod) return 0;
+
+    let minimosCustomizados = {};
+    try {
+        minimosCustomizados = typeof prod.minimos_grupos === 'string'
+            ? JSON.parse(prod.minimos_grupos)
+            : (prod.minimos_grupos || {});
+    } catch(e) {}
+
+    if (minimosCustomizados[grupoId] !== undefined && minimosCustomizados[grupoId] !== null && minimosCustomizados[grupoId] !== '') {
+        const minSalvo = Math.max(0, Number(minimosCustomizados[grupoId]) || 0);
+        const maxAtual = obterLimiteDoGrupoNoProdutoMesa(grupoId, prod);
+        return Math.min(minSalvo, maxAtual);
+    }
+
+    const grupo = gruposGlobais.find(g => Number(g.id) === Number(grupoId));
+    if (!grupo) return 0;
+    const isObrigatorioPadrao = (grupo.obrigatorio == 1 || grupo.obrigatorio == true || grupo.obrigatorio === 'true');
+    return isObrigatorioPadrao ? 1 : 0;
+}
+
+function formatarRegraGrupoMesa(minimoAtual, limiteAtual) {
+    if (minimoAtual > 0) {
+        return minimoAtual === limiteAtual ? `Escolha ${minimoAtual}` : `Mín. ${minimoAtual} • Até ${limiteAtual}`;
+    }
+    return `Até ${limiteAtual}`;
+}
+
+function validarMinimosMesa() {
+    if (!produtoEmSelecaoMesa) return true;
+
+    const abrirERolarParaGrupo = (idContainer) => {
+        const bloco = document.getElementById(idContainer);
+        if (!bloco) return;
+        const header = bloco.querySelector('.mesa-accordion-header');
+        const body = bloco.querySelector('.grupo-body-mesa');
+        if (header && body && body.style.display === 'none') {
+            toggleAccordionMesa(header);
+        }
+        bloco.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    // Caso 1: Produto Combo
+    if (produtoEmSelecaoMesa.is_combo === true || produtoEmSelecaoMesa.is_combo === 'true') {
+        let comboItens = [];
+        try { comboItens = typeof produtoEmSelecaoMesa.combo_itens === 'string' ? JSON.parse(produtoEmSelecaoMesa.combo_itens || '[]') : (produtoEmSelecaoMesa.combo_itens || []); } catch(e) {}
+
+        for (let indexFilho = 0; indexFilho < comboItens.length; indexFilho++) {
+            const itemCombo = comboItens[indexFilho];
+            const produtoFilho = produtosNuvem.find(p => p.id === itemCombo.produto_id);
+            if (!produtoFilho || !produtoFilho.grupos_ids) continue;
+
+            const gruposDoFilho = produtoFilho.grupos_ids.map(id => gruposGlobais.find(g => g.id === Number(id))).filter(g => g && g.ativo !== false);
+
+            for (let qtd = 1; qtd <= itemCombo.quantidade; qtd++) {
+                for (let grupo of gruposDoFilho) {
+                    const itensAtivos = (grupo.itens || []).filter(item => item.ativo !== false);
+                    if (itensAtivos.length === 0) continue;
+
+                    const minimoBruto = obterMinimoDoGrupoNoProdutoMesa(grupo.id, produtoFilho);
+                    // Limita ao número de itens ativos para nunca travar o atendimento caso algum sabor esteja pausado
+                    const minimoAtual = Math.min(minimoBruto, itensAtivos.length);
+                    if (minimoAtual > 0) {
+                        const secaoId = `${indexFilho}_${qtd}_${grupo.id}`;
+                        const totalSelecionado = escolhasAtuaisMesa.filter(e => e.secaoId === secaoId).length;
+                        if (totalSelecionado < minimoAtual) {
+                            abrirERolarParaGrupo(`mesa-grupo-opcoes-${secaoId}`);
+                            const faltam = minimoAtual - totalSelecionado;
+                            alert(`⚠️ O grupo "${grupo.nome}" exige no mínimo ${minimoAtual} opção(ões) em ${produtoFilho.nome} (faltam ${faltam}).`);
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // Caso 2: Produto Normal
+    if (produtoEmSelecaoMesa.grupos_ids && produtoEmSelecaoMesa.grupos_ids.length > 0) {
+        const gruposDoProduto = produtoEmSelecaoMesa.grupos_ids.map(id => gruposGlobais.find(g => g.id === Number(id))).filter(g => g && g.ativo !== false);
+        for (let grupo of gruposDoProduto) {
+            const itensAtivos = (grupo.itens || []).filter(item => item.ativo !== false);
+            if (itensAtivos.length === 0) continue;
+
+            const minimoBruto = obterMinimoDoGrupoNoProdutoMesa(grupo.id, produtoEmSelecaoMesa);
+            const minimoAtual = Math.min(minimoBruto, itensAtivos.length);
+            if (minimoAtual > 0) {
+                const totalSelecionado = escolhasAtuaisMesa.filter(e => e.grupoId === grupo.id).length;
+                if (totalSelecionado < minimoAtual) {
+                    abrirERolarParaGrupo(`mesa-grupo-opcoes-${grupo.id}`);
+                    const faltam = minimoAtual - totalSelecionado;
+                    alert(`⚠️ O grupo "${grupo.nome}" exige no mínimo ${minimoAtual} opção(ões) (faltam ${faltam}).`);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 function abrirModalEscolhaMesa(produto) {
     produtoEmSelecaoMesa = produto;
     escolhasAtuaisMesa = [];
@@ -372,6 +496,13 @@ function abrirModalEscolhaMesa(produto) {
             .filter(item => item.ativo !== false)
             .sort((a, b) => (b.em_promocao === true ? 1 : 0) - (a.em_promocao === true ? 1 : 0));
         if (itensAtivos.length === 0) return;
+
+        const limiteAtual = obterLimiteDoGrupoNoProdutoMesa(grupo.id, produto);
+        const minimoAtual = obterMinimoDoGrupoNoProdutoMesa(grupo.id, produto);
+        const textoRegra = formatarRegraGrupoMesa(minimoAtual, limiteAtual);
+        const badgeObrig = minimoAtual > 0
+            ? `<span style="background:#ef4444; color:white; font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:10px; margin-left:8px;">Obrigatório</span>`
+            : `<span style="background:rgba(255,255,255,0.2); color:white; font-size:0.7rem; font-weight:600; padding:2px 7px; border-radius:10px; margin-left:8px;">Opcional</span>`;
 
         let itensHtml = itensAtivos.map((item, idx) => {
             const chkId = `mesa-chk-${grupo.id}-${idx}`;
@@ -425,15 +556,15 @@ function abrirModalEscolhaMesa(produto) {
         const displayBody = isOpen ? 'block' : 'none';
         const bgHeader = isOpen ? '#0d4a82' : '#022344'; 
         const iconHtml = isOpen 
-            ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">Até ${grupo.limite}</span>` 
+            ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">${textoRegra}</span>` 
             : `<span class="material-symbols-outlined" style="color:white;">arrow_drop_down</span>`;
 
         container.innerHTML += `
-            <div style="margin-bottom:10px;">
-                <div onclick="toggleAccordionMesa(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
-                    <strong style="font-size: 1.1rem; font-weight: 400;">${grupo.nome}:</strong>
+            <div id="mesa-grupo-opcoes-${grupo.id}" style="margin-bottom:10px;">
+                <div class="mesa-accordion-header" onclick="toggleAccordionMesa(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
+                    <strong style="font-size: 1.1rem; font-weight: 400; display:flex; align-items:center; flex-wrap:wrap;">${grupo.nome}: ${badgeObrig}</strong>
                     <div class="grupo-icon-area">${iconHtml}</div>
-                    <input type="hidden" class="grupo-limite-val" value="${grupo.limite}">
+                    <input type="hidden" class="grupo-limite-val" value="${textoRegra}">
                 </div>
                 <div class="grupo-body-mesa" style="display:${displayBody}; padding: 5px 15px 10px 15px; border: 1px solid #eee; border-top: none; border-radius: 0 0 8px 8px;">
                     ${itensHtml}
@@ -450,12 +581,12 @@ function abrirModalEscolhaMesa(produto) {
 window.toggleAccordionMesa = function(elementoHeader) {
     const body = elementoHeader.nextElementSibling;
     const iconArea = elementoHeader.querySelector('.grupo-icon-area');
-    const limite = elementoHeader.querySelector('.grupo-limite-val').value;
+    const textoRegra = elementoHeader.querySelector('.grupo-limite-val').value;
 
     if (body.style.display === 'none') {
         body.style.display = 'block';
         elementoHeader.style.backgroundColor = '#0d4a82';
-        iconArea.innerHTML = `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">Até ${limite}</span>`;
+        iconArea.innerHTML = `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">${textoRegra}</span>`;
     } else {
         body.style.display = 'none';
         elementoHeader.style.backgroundColor = '#022344';
@@ -464,7 +595,7 @@ window.toggleAccordionMesa = function(elementoHeader) {
 };
 
 function toggleOpcionalMesa(grupoId, nomeItem, preco, chkId) {
-    const grupo = gruposGlobais.find(g => g.id === grupoId);
+    const limiteAtual = obterLimiteDoGrupoNoProdutoMesa(grupoId);
     const chk = document.getElementById(chkId);
     const index = escolhasAtuaisMesa.findIndex(e => e.nome === nomeItem && e.grupoId === grupoId);
 
@@ -473,14 +604,14 @@ function toggleOpcionalMesa(grupoId, nomeItem, preco, chkId) {
         chk.checked = false;
     } else {
         const escolhasNoGrupo = escolhasAtuaisMesa.filter(e => e.grupoId === grupoId);
-        if (grupo.limite === 1) {
+        if (limiteAtual === 1) {
             if (escolhasNoGrupo.length > 0) {
                 const idxAnterior = escolhasAtuaisMesa.indexOf(escolhasNoGrupo[0]);
                 escolhasAtuaisMesa.splice(idxAnterior, 1);
                 document.querySelectorAll(`input[id^="mesa-chk-${grupoId}-"]`).forEach(c => c.checked = false);
             }
-        } else if (escolhasNoGrupo.length >= grupo.limite) {
-            alert(`Limite de ${grupo.limite} itens atingido para este grupo.`);
+        } else if (escolhasNoGrupo.length >= limiteAtual) {
+            alert(`Limite de ${limiteAtual} itens atingido para este grupo.`);
             return;
         }
         
@@ -506,6 +637,8 @@ function confirmarEscolhasEAdicionarMesa() {
         confirmarEscolhasComboMesa();
         return;
     }
+
+    if (!validarMinimosMesa()) return;
 
     const nomeBase = produtoEmSelecaoMesa.nome;
     const listaAdicionais = escolhasAtuaisMesa.map(e => e.nome);
@@ -1201,6 +1334,12 @@ function abrirModalComboMesa(produtoCombo) {
                 if (itensAtivos.length === 0) return;
                 
                 const secaoId = `${indexFilho}_${qtd}_${grupo.id}`; 
+                const limiteAtual = obterLimiteDoGrupoNoProdutoMesa(grupo.id, produtoFilho);
+                const minimoAtual = obterMinimoDoGrupoNoProdutoMesa(grupo.id, produtoFilho);
+                const textoRegra = formatarRegraGrupoMesa(minimoAtual, limiteAtual);
+                const badgeObrig = minimoAtual > 0
+                    ? `<span style="background:#ef4444; color:white; font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:10px; margin-left:8px;">Obrigatório</span>`
+                    : `<span style="background:rgba(255,255,255,0.2); color:white; font-size:0.7rem; font-weight:600; padding:2px 7px; border-radius:10px; margin-left:8px;">Opcional</span>`;
 
                 let itensHtml = itensAtivos.map((item, idx) => {
                     const chkId = `mesa-chk-${secaoId}-${idx}`;
@@ -1236,7 +1375,7 @@ function abrirModalComboMesa(produtoCombo) {
                         : 'display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid #eee; cursor:pointer;';
                     
                     return `
-                    <div onclick="toggleOpcionalComboMesa('${secaoId}', '${nomeSeguro}', ${precoReal}, '${chkId}', ${grupo.limite})" 
+                    <div onclick="toggleOpcionalComboMesa('${secaoId}', '${nomeSeguro}', ${precoReal}, '${chkId}', ${limiteAtual})" 
                          style="${estiloLinha}">
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <input type="checkbox" id="${chkId}" style="width:20px; height:20px; accent-color:${temPromo ? '#e91e63' : '#022344'}; pointer-events:none;">
@@ -1250,14 +1389,14 @@ function abrirModalComboMesa(produtoCombo) {
                 const isOpen = (indexGlobalGrupos === 0);
                 const displayBody = isOpen ? 'block' : 'none';
                 const bgHeader = isOpen ? '#0d4a82' : '#022344'; 
-                const iconHtml = isOpen ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">Até ${grupo.limite}</span>` : `<span class="material-symbols-outlined" style="color:white;">arrow_drop_down</span>`;
+                const iconHtml = isOpen ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">${textoRegra}</span>` : `<span class="material-symbols-outlined" style="color:white;">arrow_drop_down</span>`;
 
                 container.innerHTML += `
-                    <div style="margin-bottom:10px; margin-left: 10px;">
-                        <div onclick="toggleAccordionMesa(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
-                            <strong style="font-size: 1.1rem; font-weight: 400;">${grupo.nome}:</strong>
+                    <div id="mesa-grupo-opcoes-${secaoId}" style="margin-bottom:10px; margin-left: 10px;">
+                        <div class="mesa-accordion-header" onclick="toggleAccordionMesa(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
+                            <strong style="font-size: 1.1rem; font-weight: 400; display:flex; align-items:center; flex-wrap:wrap;">${grupo.nome}: ${badgeObrig}</strong>
                             <div class="grupo-icon-area">${iconHtml}</div>
-                            <input type="hidden" class="grupo-limite-val" value="${grupo.limite}">
+                            <input type="hidden" class="grupo-limite-val" value="${textoRegra}">
                         </div>
                         <div class="grupo-body-mesa" style="display:${displayBody}; padding: 5px 15px 10px 15px; border: 1px solid #eee; border-top: none; border-radius: 0 0 8px 8px;">
                             ${itensHtml}
@@ -1299,6 +1438,7 @@ function toggleOpcionalComboMesa(secaoId, nomeItem, preco, chkId, limiteGrupo) {
 }
 
 function confirmarEscolhasComboMesa() {
+    if (!validarMinimosMesa()) return;
     const nomeBase = produtoEmSelecaoMesa.nome;
     const precoFinal = Number(produtoEmSelecaoMesa.preco) + escolhasAtuaisMesa.reduce((soma, e) => soma + Number(e.preco), 0);
     

@@ -443,25 +443,52 @@ function rolarParaCategoria(id) {
 // ==========================================
 let quantidadeModal = 1; 
 
-// 👇 NOVO: Função Mágica que decide qual limite usar (Personalizado ou Padrão)
-function obterLimiteDoGrupoNoProduto(grupoId) {
-    if (!produtoEmSelecao) return 1;
+// 👇 Função que decide qual quantidade MÁXIMA usar (Personalizada no Produto ou Padrão do Grupo)
+function obterLimiteDoGrupoNoProduto(grupoId, produtoRef = produtoEmSelecao) {
+    const prod = produtoRef || produtoEmSelecao;
+    if (!prod) return 1;
     
     let limitesCustomizados = {};
     try {
-        limitesCustomizados = typeof produtoEmSelecao.limites_grupos === 'string' 
-            ? JSON.parse(produtoEmSelecao.limites_grupos) 
-            : (produtoEmSelecao.limites_grupos || {});
+        limitesCustomizados = typeof prod.limites_grupos === 'string' 
+            ? JSON.parse(prod.limites_grupos) 
+            : (prod.limites_grupos || {});
     } catch(e) {}
 
-    // Se existe um limite personalizado salvo lá na gestão para este produto, usamos ele
-    if (limitesCustomizados[grupoId] !== undefined && limitesCustomizados[grupoId] !== null) {
-        return Number(limitesCustomizados[grupoId]);
+    // Se existe um limite personalizado salvo na gestão para este produto, usamos ele
+    if (limitesCustomizados[grupoId] !== undefined && limitesCustomizados[grupoId] !== null && limitesCustomizados[grupoId] !== '') {
+        return Math.max(1, Number(limitesCustomizados[grupoId]) || 1);
     }
     
     // Se não existir, caímos para o limite padrão do grupo
-    const grupo = gruposGlobais.find(g => g.id === grupoId);
-    return grupo ? Number(grupo.limite) : 1;
+    const grupo = gruposGlobais.find(g => Number(g.id) === Number(grupoId));
+    return grupo ? Math.max(1, Number(grupo.limite) || 1) : 1;
+}
+
+// 👇 Função que decide qual quantidade MÍNIMA usar (Personalizada no Produto ou Padrão do Grupo)
+function obterMinimoDoGrupoNoProduto(grupoId, produtoRef = produtoEmSelecao) {
+    const prod = produtoRef || produtoEmSelecao;
+    if (!prod) return 0;
+
+    let minimosCustomizados = {};
+    try {
+        minimosCustomizados = typeof prod.minimos_grupos === 'string'
+            ? JSON.parse(prod.minimos_grupos)
+            : (prod.minimos_grupos || {});
+    } catch(e) {}
+
+    // Se existe mínimo salvo no produto, ele manda (0 = Opcional, 1+ = Obrigatório escolher pelo menos X)
+    if (minimosCustomizados[grupoId] !== undefined && minimosCustomizados[grupoId] !== null && minimosCustomizados[grupoId] !== '') {
+        const minSalvo = Math.max(0, Number(minimosCustomizados[grupoId]) || 0);
+        const maxAtual = obterLimiteDoGrupoNoProduto(grupoId, prod);
+        return Math.min(minSalvo, maxAtual);
+    }
+
+    // Fallback para produtos antigos: usa a chavinha "Obrigatório" do grupo
+    const grupo = gruposGlobais.find(g => Number(g.id) === Number(grupoId));
+    if (!grupo) return 0;
+    const isObrigatorioPadrao = (grupo.obrigatorio == 1 || grupo.obrigatorio == true || grupo.obrigatorio === 'true');
+    return isObrigatorioPadrao ? 1 : 0;
 }
 
 // 📦 MOTOR DE AUDITORIA DE ESTOQUE NO CARRINHO (PRODUTOS AVULSOS + COMBOS)
@@ -704,9 +731,13 @@ function abrirModalEscolha(produto, isEditing = false) {
                 }
             }).join('');
 
-            const isObrigatorio = (grupo.obrigatorio == 1 || grupo.obrigatorio == true || grupo.obrigatorio === 'true');
+            const minimoAtual = obterMinimoDoGrupoNoProduto(grupo.id);
+            const isObrigatorio = minimoAtual > 0;
+            const textoObrigatorio = minimoAtual > 1
+                ? (minimoAtual === limiteAtual ? `Obrigatório (${minimoAtual})` : `Obrigatório (mín. ${minimoAtual})`)
+                : 'Obrigatório';
             const badgeObrigatorio = isObrigatorio
-                ? `<span style="font-size:0.68rem; color: #b91c1c; background: #fee2e2; padding: 3px 8px; border-radius: 999px; margin-left: 8px; font-weight: 800;">Obrigatório</span>`
+                ? `<span style="font-size:0.68rem; color: #b91c1c; background: #fee2e2; padding: 3px 8px; border-radius: 999px; margin-left: 8px; font-weight: 800;">${textoObrigatorio}</span>`
                 : `<span style="font-size:0.68rem; color: #64748b; background: #e2e8f0; padding: 3px 8px; border-radius: 999px; margin-left: 8px; font-weight: 700;">Opcional</span>`;
 
             // 👇 CORRIGIDO: Adicionado id="cabecalho-grupo-${grupo.id}" e class="badge-contador-grupo"
@@ -791,6 +822,8 @@ function atualizarContadorGrupo(grupoId, limiteAtual) {
     const grupoHeader = document.getElementById(`cabecalho-grupo-${grupoId}`);
     if (!grupoHeader) return;
 
+    const minimoAtual = obterMinimoDoGrupoNoProduto(grupoId);
+
     let totalSelecionado = 0;
     escolhasAtuais.forEach(e => {
         if (e.grupoId === grupoId) totalSelecionado += e.quantidade;
@@ -805,14 +838,24 @@ function atualizarContadorGrupo(grupoId, limiteAtual) {
         badgeContador.style.color = '#ffffff';
         grupoHeader.style.background = '#ecfdf5';
         grupoHeader.style.borderColor = '#a7f3d0';
+    } else if (minimoAtual > 0 && totalSelecionado >= minimoAtual) {
+        badgeContador.innerHTML = `${totalSelecionado}/${limiteAtual} Mín. OK ✓`;
+        badgeContador.style.background = '#10b981';
+        badgeContador.style.color = '#ffffff';
+        grupoHeader.style.background = '#ecfdf5';
+        grupoHeader.style.borderColor = '#a7f3d0';
     } else if (totalSelecionado > 0) {
-        badgeContador.innerHTML = `${totalSelecionado}/${limiteAtual} escolhidos`;
+        const faltam = minimoAtual > totalSelecionado ? ` • Falta ${minimoAtual - totalSelecionado}` : ' escolhidos';
+        badgeContador.innerHTML = `${totalSelecionado}/${limiteAtual}${faltam}`;
         badgeContador.style.background = '#f59e0b';
         badgeContador.style.color = '#ffffff';
         grupoHeader.style.background = '#fffbeb';
         grupoHeader.style.borderColor = '#fde68a';
     } else {
-        badgeContador.innerHTML = `0/${limiteAtual} • Até ${limiteAtual}`;
+        const textoRegra = minimoAtual > 0
+            ? (minimoAtual === limiteAtual ? `Escolha ${minimoAtual}` : `Mín. ${minimoAtual}`)
+            : `Até ${limiteAtual}`;
+        badgeContador.innerHTML = `0/${limiteAtual} • ${textoRegra}`;
         badgeContador.style.background = '#0f172a';
         badgeContador.style.color = '#ffffff';
         grupoHeader.style.background = '#f8fafc';
@@ -995,10 +1038,17 @@ function confirmarEscolhasEAdicionar(isResgate = false) {
     if (produtoEmSelecao.grupos_ids && produtoEmSelecao.grupos_ids.length > 0) {
         const gruposDoProduto = produtoEmSelecao.grupos_ids.map(id => gruposGlobais.find(g => g.id === Number(id))).filter(g => g && g.ativo !== false);
         for (let grupo of gruposDoProduto) {
-            const isObrigatorio = (grupo.obrigatorio == 1 || grupo.obrigatorio == true || grupo.obrigatorio === 'true');
-            if (isObrigatorio) {
-                const escolhasNesteGrupo = escolhasAtuais.filter(e => e.grupoId === grupo.id);
-                if (escolhasNesteGrupo.length === 0) {
+            const itensAtivos = (grupo.itens || []).filter(item => item.ativo !== false);
+            if (itensAtivos.length === 0) continue;
+
+            const minimoAtual = obterMinimoDoGrupoNoProduto(grupo.id);
+            if (minimoAtual > 0) {
+                const totalNesteGrupo = escolhasAtuais
+                    .filter(e => e.grupoId === grupo.id)
+                    .reduce((soma, e) => soma + (Number(e.quantidade) || 1), 0);
+
+                if (totalNesteGrupo < minimoAtual) {
+                    const faltam = minimoAtual - totalNesteGrupo;
                     const grupoElemento = document.getElementById(`grupo-opcoes-${grupo.id}`);
                     if (grupoElemento) {
                         grupoElemento.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1015,7 +1065,10 @@ function confirmarEscolhasEAdicionar(isResgate = false) {
                     }
                     
                     setTimeout(() => {
-                        alert(`⚠️ O grupo "${grupo.nome}" é OBRIGATÓRIO.\nPor favor, selecione pelo menos uma opção!`);
+                        const msgQtd = minimoAtual === 1
+                            ? `Por favor, selecione pelo menos 1 opção!`
+                            : `Por favor, selecione pelo menos ${minimoAtual} opções (faltam ${faltam})!`;
+                        alert(`⚠️ O grupo "${grupo.nome}" exige no mínimo ${minimoAtual} escolha(s).\n${msgQtd}`);
                     }, 250);
                     
                     return; 
@@ -4780,7 +4833,8 @@ function abrirModalCombo(produtoCombo, isEditing = false) {
                 if (itensAtivos.length === 0) return;
                 
                 const secaoId = `${indexFilho}_${qtd}_${grupo.id}`;
-                const limiteAtual = Number(grupo.limite) || 1;
+                const limiteAtual = obterLimiteDoGrupoNoProduto(grupo.id, produtoFilho);
+                const minimoAtual = obterMinimoDoGrupoNoProduto(grupo.id, produtoFilho);
 
                 let itensHtml = itensAtivos.map((item, idx) => {
                     let precoNormal = Number(item.preco) || 0;
@@ -4855,11 +4909,17 @@ function abrirModalCombo(produtoCombo, isEditing = false) {
                     }
                 }).join('');
 
-                const isObrigatorio = (grupo.obrigatorio == 1 || grupo.obrigatorio == true || grupo.obrigatorio === 'true');
-                const badgeObrigatorio = isObrigatorio ? `<span style="font-size:0.7rem; color: white; background: #f44336; padding:3px 8px; border-radius:10px; margin-left: 8px; font-weight: bold;">Obrigatório</span>` : `<span style="font-size:0.7rem; color: #666; background: #e0e0e0; padding:3px 8px; border-radius:10px; margin-left: 8px; font-weight: bold;">Opcional</span>`;
+                const isObrigatorio = minimoAtual > 0;
+                const textoObrigatorio = minimoAtual > 1
+                    ? (minimoAtual === limiteAtual ? `Obrigatório (${minimoAtual})` : `Obrigatório (mín. ${minimoAtual})`)
+                    : 'Obrigatório';
+                const badgeObrigatorio = isObrigatorio ? `<span style="font-size:0.7rem; color: white; background: #f44336; padding:3px 8px; border-radius:10px; margin-left: 8px; font-weight: bold;">${textoObrigatorio}</span>` : `<span style="font-size:0.7rem; color: #666; background: #e0e0e0; padding:3px 8px; border-radius:10px; margin-left: 8px; font-weight: bold;">Opcional</span>`;
+                const textoLimiteBadge = minimoAtual > 0 && minimoAtual !== limiteAtual
+                    ? `Mín. ${minimoAtual} • Até ${limiteAtual}`
+                    : (minimoAtual > 0 && minimoAtual === limiteAtual ? `Escolha ${minimoAtual}` : `Até ${limiteAtual}`);
 
                 // 👇 INSERIDO O ID PARA O COMBO ("grupo-opcoes-secaoId")
-                container.innerHTML += `<div id="grupo-opcoes-${secaoId}" style="margin-bottom:20px; margin-top: 15px; scroll-margin-top: 20px;"><div class="cabecalho-grupo" style="background:#fff; border: 1px solid #eee; padding:12px; border-radius:10px; display:flex; justify-content:space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.02); transition: 0.3s;"><strong style="color:#333; font-size: 1.05rem; display: flex; align-items: center;">${grupo.nome} ${badgeObrigatorio}</strong><span style="font-size:0.75rem; color: white; background: var(--cor-primaria, #e91e63); padding:4px 10px; border-radius:20px; font-weight: bold;">Até ${limiteAtual}</span></div>${itensHtml}</div>`;
+                container.innerHTML += `<div id="grupo-opcoes-${secaoId}" style="margin-bottom:20px; margin-top: 15px; scroll-margin-top: 20px;"><div class="cabecalho-grupo" style="background:#fff; border: 1px solid #eee; padding:12px; border-radius:10px; display:flex; justify-content:space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.02); transition: 0.3s;"><strong style="color:#333; font-size: 1.05rem; display: flex; align-items: center; flex-wrap: wrap;">${grupo.nome} ${badgeObrigatorio}</strong><span style="font-size:0.75rem; color: white; background: var(--cor-primaria, #e91e63); padding:4px 10px; border-radius:20px; font-weight: bold; flex-shrink: 0;">${textoLimiteBadge}</span></div>${itensHtml}</div>`;
                 indexGlobalGrupos++;
             });
         }
@@ -4991,11 +5051,18 @@ function confirmarEscolhasCombo(isResgate = false) {
         for (let qtd = 1; qtd <= itemCombo.quantidade; qtd++) {
             const prefixSecao = `${comboItensValidacao.indexOf(itemCombo)}_${qtd}_`;
             for (let grupo of gruposDoFilho) {
-                const isObrigatorio = (grupo.obrigatorio == 1 || grupo.obrigatorio == true || grupo.obrigatorio === 'true');
-                if (isObrigatorio) {
+                const itensAtivos = (grupo.itens || []).filter(item => item.ativo !== false);
+                if (itensAtivos.length === 0) continue;
+
+                const minimoAtual = obterMinimoDoGrupoNoProduto(grupo.id, produtoFilho);
+                if (minimoAtual > 0) {
                     const secaoExataId = prefixSecao + grupo.id;
-                    const escolhasNesteGrupo = escolhasAtuais.filter(e => e.secaoId === secaoExataId);
-                    if (escolhasNesteGrupo.length === 0) {
+                    const totalNesteGrupo = escolhasAtuais
+                        .filter(e => e.secaoId === secaoExataId)
+                        .reduce((soma, e) => soma + (Number(e.quantidade) || 1), 0);
+
+                    if (totalNesteGrupo < minimoAtual) {
+                        const faltam = minimoAtual - totalNesteGrupo;
                         
                         // 👇 MÁGICA DA UX PARA O COMBO: Rola até o item faltante
                         const grupoElemento = document.getElementById(`grupo-opcoes-${secaoExataId}`);
@@ -5014,7 +5081,10 @@ function confirmarEscolhasCombo(isResgate = false) {
                         }
                         
                         setTimeout(() => {
-                            alert(`⚠️ O grupo "${grupo.nome}" é OBRIGATÓRIO no item ${produtoFilho.nome}.\nPor favor, selecione pelo menos uma opção!`);
+                            const msgQtd = minimoAtual === 1
+                                ? `Por favor, selecione pelo menos 1 opção!`
+                                : `Por favor, selecione pelo menos ${minimoAtual} opções (faltam ${faltam})!`;
+                            alert(`⚠️ O grupo "${grupo.nome}" exige no mínimo ${minimoAtual} escolha(s) no item ${produtoFilho.nome}.\n${msgQtd}`);
                         }, 250);
                         
                         return; 

@@ -324,6 +324,130 @@ function verificarAdicao(id, isEdicao = false) {
     abrirModalEscolha(produto);
 }
 
+// 👇 Lê a quantidade MÁXIMA configurada no produto (ou usa a padrão do grupo)
+function obterLimiteDoGrupoNoProdutoPDV(grupoId, produtoRef = produtoEmSelecao) {
+    const prod = produtoRef || produtoEmSelecao;
+    if (!prod) return 1;
+
+    let limitesCustomizados = {};
+    try {
+        limitesCustomizados = typeof prod.limites_grupos === 'string'
+            ? JSON.parse(prod.limites_grupos)
+            : (prod.limites_grupos || {});
+    } catch(e) {}
+
+    if (limitesCustomizados[grupoId] !== undefined && limitesCustomizados[grupoId] !== null && limitesCustomizados[grupoId] !== '') {
+        return Math.max(1, Number(limitesCustomizados[grupoId]) || 1);
+    }
+
+    const grupo = gruposGlobais.find(g => Number(g.id) === Number(grupoId));
+    return grupo ? Math.max(1, Number(grupo.limite) || 1) : 1;
+}
+
+// 👇 Lê a quantidade MÍNIMA configurada no produto (ou usa a chavinha Obrigatório do grupo)
+function obterMinimoDoGrupoNoProdutoPDV(grupoId, produtoRef = produtoEmSelecao) {
+    const prod = produtoRef || produtoEmSelecao;
+    if (!prod) return 0;
+
+    let minimosCustomizados = {};
+    try {
+        minimosCustomizados = typeof prod.minimos_grupos === 'string'
+            ? JSON.parse(prod.minimos_grupos)
+            : (prod.minimos_grupos || {});
+    } catch(e) {}
+
+    if (minimosCustomizados[grupoId] !== undefined && minimosCustomizados[grupoId] !== null && minimosCustomizados[grupoId] !== '') {
+        const minSalvo = Math.max(0, Number(minimosCustomizados[grupoId]) || 0);
+        const maxAtual = obterLimiteDoGrupoNoProdutoPDV(grupoId, prod);
+        return Math.min(minSalvo, maxAtual);
+    }
+
+    const grupo = gruposGlobais.find(g => Number(g.id) === Number(grupoId));
+    if (!grupo) return 0;
+    const isObrigatorioPadrao = (grupo.obrigatorio == 1 || grupo.obrigatorio == true || grupo.obrigatorio === 'true');
+    return isObrigatorioPadrao ? 1 : 0;
+}
+
+function formatarRegraGrupoPDV(minimoAtual, limiteAtual) {
+    if (minimoAtual > 0) {
+        return minimoAtual === limiteAtual ? `Escolha ${minimoAtual}` : `Mín. ${minimoAtual} • Até ${limiteAtual}`;
+    }
+    return `Até ${limiteAtual}`;
+}
+
+function validarMinimosPDV() {
+    if (!produtoEmSelecao) return true;
+
+    const abrirERolarParaGrupo = (idContainer) => {
+        const bloco = document.getElementById(idContainer);
+        if (!bloco) return;
+        const header = bloco.querySelector('.pdv-accordion-header');
+        const body = bloco.querySelector('.grupo-body-pdv');
+        if (header && body && body.style.display === 'none') {
+            toggleAccordionPDV(header);
+        }
+        bloco.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    // Caso 1: Produto Combo
+    if (produtoEmSelecao.is_combo === true || produtoEmSelecao.is_combo === 'true') {
+        let comboItens = [];
+        try { comboItens = typeof produtoEmSelecao.combo_itens === 'string' ? JSON.parse(produtoEmSelecao.combo_itens || '[]') : (produtoEmSelecao.combo_itens || []); } catch(e) {}
+
+        for (let indexFilho = 0; indexFilho < comboItens.length; indexFilho++) {
+            const itemCombo = comboItens[indexFilho];
+            const produtoFilho = produtosDaNuvem.find(p => p.id === itemCombo.produto_id);
+            if (!produtoFilho || !produtoFilho.grupos_ids) continue;
+
+            const gruposDoFilho = produtoFilho.grupos_ids.map(id => gruposGlobais.find(g => g.id === Number(id))).filter(g => g && g.ativo !== false);
+
+            for (let qtd = 1; qtd <= itemCombo.quantidade; qtd++) {
+                for (let grupo of gruposDoFilho) {
+                    const itensAtivos = (grupo.itens || []).filter(item => item.ativo !== false);
+                    if (itensAtivos.length === 0) continue;
+
+                    const minimoBruto = obterMinimoDoGrupoNoProdutoPDV(grupo.id, produtoFilho);
+                    // No PDV (checkbox), limita ao número de opções ativas para nunca travar o caixa
+                    const minimoAtual = Math.min(minimoBruto, itensAtivos.length);
+                    if (minimoAtual > 0) {
+                        const secaoId = `${indexFilho}_${qtd}_${grupo.id}`;
+                        const totalSelecionado = escolhasAtuais.filter(e => e.secaoId === secaoId).length;
+                        if (totalSelecionado < minimoAtual) {
+                            abrirERolarParaGrupo(`pdv-grupo-opcoes-${secaoId}`);
+                            const faltam = minimoAtual - totalSelecionado;
+                            alert(`⚠️ O grupo "${grupo.nome}" exige no mínimo ${minimoAtual} opção(ões) em ${produtoFilho.nome} (faltam ${faltam}).`);
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // Caso 2: Produto Normal
+    if (produtoEmSelecao.grupos_ids && produtoEmSelecao.grupos_ids.length > 0) {
+        const gruposDoProduto = produtoEmSelecao.grupos_ids.map(id => gruposGlobais.find(g => g.id === Number(id))).filter(g => g && g.ativo !== false);
+        for (let grupo of gruposDoProduto) {
+            const itensAtivos = (grupo.itens || []).filter(item => item.ativo !== false);
+            if (itensAtivos.length === 0) continue;
+
+            const minimoBruto = obterMinimoDoGrupoNoProdutoPDV(grupo.id, produtoEmSelecao);
+            const minimoAtual = Math.min(minimoBruto, itensAtivos.length);
+            if (minimoAtual > 0) {
+                const totalSelecionado = escolhasAtuais.filter(e => e.grupoId === grupo.id).length;
+                if (totalSelecionado < minimoAtual) {
+                    abrirERolarParaGrupo(`pdv-grupo-opcoes-${grupo.id}`);
+                    const faltam = minimoAtual - totalSelecionado;
+                    alert(`⚠️ O grupo "${grupo.nome}" exige no mínimo ${minimoAtual} opção(ões) (faltam ${faltam}).`);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 function abrirModalEscolha(produto) {
     produtoEmSelecao = produto;
     escolhasAtuais = [];
@@ -353,6 +477,13 @@ function abrirModalEscolha(produto) {
             .filter(item => item.ativo !== false)
             .sort((a, b) => (b.em_promocao === true ? 1 : 0) - (a.em_promocao === true ? 1 : 0));
         if (itensAtivos.length === 0) return;
+
+        const limiteAtual = obterLimiteDoGrupoNoProdutoPDV(grupo.id, produto);
+        const minimoAtual = obterMinimoDoGrupoNoProdutoPDV(grupo.id, produto);
+        const textoRegra = formatarRegraGrupoPDV(minimoAtual, limiteAtual);
+        const badgeObrig = minimoAtual > 0
+            ? `<span style="background:#ef4444; color:white; font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:10px; margin-left:8px;">Obrigatório</span>`
+            : `<span style="background:rgba(255,255,255,0.2); color:white; font-size:0.7rem; font-weight:600; padding:2px 7px; border-radius:10px; margin-left:8px;">Opcional</span>`;
 
         let itensHtml = itensAtivos.map((item, idx) => {
             const chkId = `pdv-chk-${grupo.id}-${idx}`;
@@ -404,20 +535,18 @@ function abrirModalEscolha(produto) {
         // 🪄 MÁGICA: Abre a primeira categoria por padrão e fecha as demais (Sanfona)
         const isOpen = indexGrupo === 0;
         const displayBody = isOpen ? 'block' : 'none';
-        
-        // 🎨 NOVO: A cor baseia-se no estado inicial. Aberto é mais claro, fechado é escuro.
         const bgHeader = isOpen ? '#0d4a82' : '#022344'; 
         
         const iconHtml = isOpen 
-            ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">Até ${grupo.limite}</span>` 
+            ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">${textoRegra}</span>` 
             : `<span class="material-symbols-outlined" style="color:white;">arrow_drop_down</span>`;
 
         container.innerHTML += `
-            <div style="margin-bottom:10px;">
-                <div onclick="toggleAccordionPDV(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
-                    <strong style="font-size: 1.1rem; font-weight: 400;">${grupo.nome}:</strong>
+            <div id="pdv-grupo-opcoes-${grupo.id}" style="margin-bottom:10px;">
+                <div class="pdv-accordion-header" onclick="toggleAccordionPDV(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
+                    <strong style="font-size: 1.1rem; font-weight: 400; display:flex; align-items:center; flex-wrap:wrap;">${grupo.nome}: ${badgeObrig}</strong>
                     <div class="grupo-icon-area">${iconHtml}</div>
-                    <input type="hidden" class="grupo-limite-val" value="${grupo.limite}">
+                    <input type="hidden" class="grupo-limite-val" value="${textoRegra}">
                 </div>
                 <div class="grupo-body-pdv" style="display:${displayBody}; padding: 5px 15px 10px 15px; border: 1px solid #eee; border-top: none; border-radius: 0 0 8px 8px;">
                     ${itensHtml}
@@ -434,13 +563,13 @@ function abrirModalEscolha(produto) {
 window.toggleAccordionPDV = function(elementoHeader) {
     const body = elementoHeader.nextElementSibling;
     const iconArea = elementoHeader.querySelector('.grupo-icon-area');
-    const limite = elementoHeader.querySelector('.grupo-limite-val').value;
+    const textoRegra = elementoHeader.querySelector('.grupo-limite-val').value;
 
     if (body.style.display === 'none') {
         // ABRINDO A SANFONA
         body.style.display = 'block';
         elementoHeader.style.backgroundColor = '#0d4a82'; // 🎨 Fica claro
-        iconArea.innerHTML = `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">Até ${limite}</span>`;
+        iconArea.innerHTML = `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">${textoRegra}</span>`;
     } else {
         // FECHANDO A SANFONA
         body.style.display = 'none';
@@ -450,7 +579,7 @@ window.toggleAccordionPDV = function(elementoHeader) {
 };
 
 function toggleOpcional(grupoId, nomeItem, preco, chkId) {
-    const grupo = gruposGlobais.find(g => g.id === grupoId);
+    const limiteAtual = obterLimiteDoGrupoNoProdutoPDV(grupoId);
     const chk = document.getElementById(chkId);
     const index = escolhasAtuais.findIndex(e => e.nome === nomeItem && e.grupoId === grupoId);
 
@@ -459,14 +588,14 @@ function toggleOpcional(grupoId, nomeItem, preco, chkId) {
         chk.checked = false;
     } else {
         const escolhasNoGrupo = escolhasAtuais.filter(e => e.grupoId === grupoId);
-        if (grupo.limite === 1) {
+        if (limiteAtual === 1) {
             if (escolhasNoGrupo.length > 0) {
                 const idxAnterior = escolhasAtuais.indexOf(escolhasNoGrupo[0]);
                 escolhasAtuais.splice(idxAnterior, 1);
                 document.querySelectorAll(`input[id^="pdv-chk-${grupoId}-"]`).forEach(c => c.checked = false);
             }
-        } else if (escolhasNoGrupo.length >= grupo.limite) {
-            alert(`Limite de ${grupo.limite} itens atingido para este grupo.`);
+        } else if (escolhasNoGrupo.length >= limiteAtual) {
+            alert(`Limite de ${limiteAtual} itens atingido para este grupo.`);
             return;
         }
         escolhasAtuais.push({ grupoId, nome: nomeItem, preco: Number(preco) });
@@ -486,6 +615,7 @@ function atualizarPrecoDinamico() {
 function fecharModalOpcoes() { document.getElementById('modal-opcoes').style.display = 'none'; }
 
 function confirmarEscolhasEAdicionar() {
+    if (!validarMinimosPDV()) return;
     const nomeBase = produtoEmSelecao.nome;
     const listaAdicionais = escolhasAtuais.map(e => e.nome);
     const precoBaseCalculado = calcularPrecoComDesconto(produtoEmSelecao);
@@ -1618,6 +1748,7 @@ function editarItemCarrinho(index) {
 }
 
 function salvarEdicaoCarrinho(index) {
+    if (!validarMinimosPDV()) return;
     const precoBaseCalculado = calcularPrecoComDesconto(produtoEmSelecao);
     const precoFinal = precoBaseCalculado + escolhasAtuais.reduce((soma, e) => soma + Number(e.preco), 0);
 
@@ -1740,6 +1871,12 @@ function abrirModalCombo(produtoCombo) {
                 
                 // Isolamos o limite de escolhas para não dar conflito (ex: Cobertura do açaí vs Cobertura do brownie)
                 const secaoId = `${indexFilho}_${qtd}_${grupo.id}`; 
+                const limiteAtual = obterLimiteDoGrupoNoProdutoPDV(grupo.id, produtoFilho);
+                const minimoAtual = obterMinimoDoGrupoNoProdutoPDV(grupo.id, produtoFilho);
+                const textoRegra = formatarRegraGrupoPDV(minimoAtual, limiteAtual);
+                const badgeObrig = minimoAtual > 0
+                    ? `<span style="background:#ef4444; color:white; font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:10px; margin-left:8px;">Obrigatório</span>`
+                    : `<span style="background:rgba(255,255,255,0.2); color:white; font-size:0.7rem; font-weight:600; padding:2px 7px; border-radius:10px; margin-left:8px;">Opcional</span>`;
 
                 let itensHtml = itensAtivos.map((item, idx) => {
                     const chkId = `pdv-chk-${secaoId}-${idx}`;
@@ -1775,7 +1912,7 @@ function abrirModalCombo(produtoCombo) {
                         : 'display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid #eee; cursor:pointer;';
                     
                     return `
-                    <div class="item-opcional-card" onclick="toggleOpcionalCombo('${secaoId}', '${nomeSeguro}', ${precoReal}, '${chkId}', ${grupo.limite})" 
+                    <div class="item-opcional-card" onclick="toggleOpcionalCombo('${secaoId}', '${nomeSeguro}', ${precoReal}, '${chkId}', ${limiteAtual})" 
                          style="${estiloLinha}">
                         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                             <input type="checkbox" id="${chkId}" style="width:20px; height:20px; accent-color:${temPromo ? '#e91e63' : '#022344'}; pointer-events:none;">
@@ -1789,14 +1926,14 @@ function abrirModalCombo(produtoCombo) {
                 const isOpen = (indexGlobalGrupos === 0);
                 const displayBody = isOpen ? 'block' : 'none';
                 const bgHeader = isOpen ? '#0d4a82' : '#022344'; 
-                const iconHtml = isOpen ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">Até ${grupo.limite}</span>` : `<span class="material-symbols-outlined" style="color:white;">arrow_drop_down</span>`;
+                const iconHtml = isOpen ? `<span style="background:white; color:#022344; font-size:0.85rem; font-weight:bold; padding:4px 10px; border-radius:4px;">${textoRegra}</span>` : `<span class="material-symbols-outlined" style="color:white;">arrow_drop_down</span>`;
 
                 container.innerHTML += `
-                    <div style="margin-bottom:10px; margin-left: 10px;">
-                        <div onclick="toggleAccordionPDV(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
-                            <strong style="font-size: 1.1rem; font-weight: 400;">${grupo.nome}:</strong>
+                    <div id="pdv-grupo-opcoes-${secaoId}" style="margin-bottom:10px; margin-left: 10px;">
+                        <div class="pdv-accordion-header" onclick="toggleAccordionPDV(this)" style="background:${bgHeader}; color:white; padding:12px 15px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition: 0.2s;">
+                            <strong style="font-size: 1.1rem; font-weight: 400; display:flex; align-items:center; flex-wrap:wrap;">${grupo.nome}: ${badgeObrig}</strong>
                             <div class="grupo-icon-area">${iconHtml}</div>
-                            <input type="hidden" class="grupo-limite-val" value="${grupo.limite}">
+                            <input type="hidden" class="grupo-limite-val" value="${textoRegra}">
                         </div>
                         <div class="grupo-body-pdv" style="display:${displayBody}; padding: 5px 15px 10px 15px; border: 1px solid #eee; border-top: none; border-radius: 0 0 8px 8px;">
                             ${itensHtml}
@@ -1845,6 +1982,7 @@ function atualizarPrecoDinamicoCombo() {
 }
 
 function confirmarEscolhasCombo() {
+    if (!validarMinimosPDV()) return;
     const nomeBase = produtoEmSelecao.nome;
     const precoBaseCalculado = calcularPrecoComDesconto(produtoEmSelecao);
     const precoFinal = precoBaseCalculado + escolhasAtuais.reduce((soma, e) => soma + Number(e.preco), 0);
