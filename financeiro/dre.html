@@ -297,7 +297,14 @@
             const container = document.getElementById('dre-conteudo');
             container.innerHTML = `<h2 style="text-align: center; color: #333; margin-bottom: 20px;">Competência: ${getNomeMesAno()}</h2><div style="text-align: center; color: #666; font-style: italic;">Calculando inteligência financeira...</div>`;
             try {
-                const res = await fetch(`${API_URL}/financeiro/dre?visao=${visaoRegime}&mes=${getMesParam()}&tipo_cmv=${tipoCmvAtual}`);
+                const cracha = localStorage.getItem('icesoft_token');
+                const res = await fetch(`${API_URL}/financeiro/dre?visao=${visaoRegime}&mes=${getMesParam()}&tipo_cmv=${tipoCmvAtual}`, {
+                    headers: { 'Authorization': `Bearer ${cracha}` }
+                });
+                if (res.status === 401 || res.status === 403) {
+                    window.location.href = '../login/index.html';
+                    return;
+                }
                 dreGlobal = await res.json();
                 renderizarDRE();
             } catch (e) {

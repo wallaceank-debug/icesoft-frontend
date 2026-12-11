@@ -1,4 +1,21 @@
 const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
+
+// 🛡️ Envia automaticamente o crachá de login em todas as chamadas para a API da Icesoft
+const _fetchOriginalFin = window.fetch;
+window.fetch = function(url, options = {}) {
+    if (typeof url === 'string' && url.startsWith(API_URL)) {
+        const token = localStorage.getItem('icesoft_token');
+        const opts = { ...options };
+        const headers = new Headers(opts.headers || {});
+        if (token && !headers.has('Authorization')) {
+            headers.set('Authorization', `Bearer ${token}`);
+        }
+        opts.headers = headers;
+        return _fetchOriginalFin(url, opts);
+    }
+    return _fetchOriginalFin(url, options);
+};
+
 let categoriasFinanceiras = []; // Memória global para as categorias
 let contasBancariasGlobais = []; // 👇 NOVO: Guarda os bancos na memória
 let filtroLancamentosAtual = 'todos'; // 👇 NOVO: Guarda o filtro ativo

@@ -25,6 +25,36 @@ function fazerLogout() {
 // Executa a verificação no exato milissegundo que a tela abre
 verificarAcesso();
 
+// 🛡️ BLINDAGEM AUTOMÁTICA: Envia o crachá em todas as chamadas das telas internas para a API
+(function ativarCrachaGlobal() {
+    const API_BASE_ICESOFT = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
+    const fetchOriginal = window.fetch;
+
+    window.fetch = async function(url, options = {}) {
+        if (typeof url === 'string' && url.startsWith(API_BASE_ICESOFT)) {
+            const token = localStorage.getItem('icesoft_token');
+            const opts = { ...options };
+            const headers = new Headers(opts.headers || {});
+
+            if (token && !headers.has('Authorization')) {
+                headers.set('Authorization', `Bearer ${token}`);
+            }
+            opts.headers = headers;
+
+            const resposta = await fetchOriginal(url, opts);
+
+            // Se o crachá venceu no meio do expediente, salva a tela atual e pede novo login
+            if ((resposta.status === 401 || resposta.status === 403) && !url.includes('/api/login')) {
+                localStorage.setItem('icesoft_retorno_login', window.location.href);
+                localStorage.removeItem('icesoft_token');
+                window.location.href = '../login/index.html';
+            }
+            return resposta;
+        }
+        return fetchOriginal(url, options);
+    };
+})();
+
 // ==========================================
 // 📡 RADAR GLOBAL DE CLIENTES ONLINE
 // ==========================================

@@ -81,6 +81,23 @@
 
     <script>
         const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
+
+        // 🛡️ Envia automaticamente o crachá de login em todas as chamadas para a API da Icesoft
+        const _fetchOriginalCat = window.fetch;
+        window.fetch = function(url, options = {}) {
+            if (typeof url === 'string' && url.startsWith(API_URL)) {
+                const token = localStorage.getItem('icesoft_token');
+                const opts = { ...options };
+                const headers = new Headers(opts.headers || {});
+                if (token && !headers.has('Authorization')) {
+                    headers.set('Authorization', `Bearer ${token}`);
+                }
+                opts.headers = headers;
+                return _fetchOriginalCat(url, opts);
+            }
+            return _fetchOriginalCat(url, options);
+        };
+
         let categoriasLocais = [];
 
         // A ESTRUTURA PAI PROFISSIONAL (PADRÃO CFO)
