@@ -1870,15 +1870,19 @@ async function salvarVendaDelivery(statusForcado = "Pendente Delivery", transaca
         quantidade: 1,
         custo_unitario: item.custo_unitario || 0,
         insumos: item.insumos || [],
-        // 👇 A MÁGICA: Empacotando os pontos para enviar ao servidor
+        escolhas: item.escolhas || [],
+        isResgate: Boolean(item.isResgate),
         pontosGanhos: item.pontosGanhos || 0,
         pontosUsados: item.pontosUsados || 0
     }));
     
+    const bairroEntregaEnvio = tipoEntrega === 'delivery' ? (document.getElementById('cliente-bairro')?.value || '') : '';
+    const cidadeEntregaEnvio = tipoEntrega === 'delivery' ? (document.getElementById('cliente-cidade')?.value || '') : '';
+
     try {
         const res = await fetch(`${API_URL}/vendas`, {
             method: 'POST', 
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...obterHeadersCliente() },
             body: JSON.stringify({ 
                 itens: JSON.stringify(itensFormatados), 
                 produto_nome: "Pedido App Delivery", 
@@ -1889,17 +1893,21 @@ async function salvarVendaDelivery(statusForcado = "Pendente Delivery", transaca
                 cliente_nome: nome,
                 cliente_telefone: telefone,
                 cliente_endereco: endereco,
+                bairro_entrega: bairroEntregaEnvio,
+                cidade_entrega: cidadeEntregaEnvio,
                 origem: tipoEntrega === 'delivery' ? "Delivery" : "Balcão (App)",
                 observacoes: observacao,
                 transacao_id: transacaoId,
                 taxa_entrega: taxaEntrega,
                 desconto: desconto,
                 cupom_usado: cupomAtivo ? cupomAtivo.codigo : null,
-                pagamentos_detalhes: detalhesPagamento // 👇 NOVO: Envia o DNA exato das moedas para a nuvem
+                pagamentos_detalhes: detalhesPagamento
             })
         });
 
         if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            if (errData.erro) alert("⚠️ " + errData.erro);
             console.log("Aviso: Falha ao registrar na nuvem.");
             return false;
         } else {
@@ -1946,7 +1954,14 @@ async function processarEnvioWhatsApp() {
     }
 
     // 1. Salva o pedido direto no Banco de Dados
-    await salvarVendaDelivery("Pendente Delivery"); 
+    const salvou = await salvarVendaDelivery("Pendente Delivery");
+    if (!salvou) {
+        if (btn) {
+            btn.disabled = false;
+            atualizarBotaoCTA();
+        }
+        return;
+    }
 
     // 2. Calcula os valores totais exatos (Subtotal + Taxa - Desconto)
     let subtotal = carrinho.reduce((soma, item) => soma + Number(item.preco), 0);
