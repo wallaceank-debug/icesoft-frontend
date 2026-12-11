@@ -1,5 +1,10 @@
 const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
 
+function obterHeadersCliente() {
+    const token = localStorage.getItem('icesoft_cliente_token');
+    return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
+
 let carrinho = [];
 let produtosDaNuvem = [];
 let gruposGlobais = [];
@@ -1465,8 +1470,37 @@ function atualizarBotaoCTA() {
 // ==========================================
 let passoCheckoutAtual = 1;
 
+function restaurarDadosEntregaLocais() {
+    try {
+        const salvo = localStorage.getItem('icesoft_dados_entrega_local');
+        if (!salvo) return;
+        const dados = JSON.parse(salvo);
+
+        const elNome = document.getElementById('cliente-nome');
+        const elTel = document.getElementById('cliente-telefone');
+        const elCidade = document.getElementById('cliente-cidade');
+        const elBairro = document.getElementById('cliente-bairro');
+        const elRua = document.getElementById('cliente-rua');
+        const elNum = document.getElementById('cliente-numero');
+        const elComp = document.getElementById('cliente-complemento');
+
+        if (dados.nome && elNome && !elNome.value) elNome.value = dados.nome;
+        if (dados.telefone && elTel && !elTel.value) elTel.value = dados.telefone;
+        if (dados.cidade && elCidade && !elCidade.value) {
+            elCidade.value = dados.cidade;
+            renderizarBairros(dados.cidade);
+        }
+        if (dados.bairro && elBairro && !elBairro.value) elBairro.value = dados.bairro;
+        if (dados.rua && elRua && !elRua.value) elRua.value = dados.rua;
+        if (dados.numero && elNum && !elNum.value) elNum.value = dados.numero;
+        if (dados.complemento && elComp && !elComp.value) elComp.value = dados.complemento;
+        atualizarTotalCheckout();
+    } catch (e) {}
+}
+
 function finalizarPedidoWhatsApp() {
     irParaPasso(1);
+    restaurarDadosEntregaLocais();
     renderizarResumoCarrinho();
     document.getElementById('modal-checkout').style.display = 'flex';
     document.body.style.overflow = 'hidden';
@@ -1805,8 +1839,19 @@ async function salvarVendaDelivery(statusForcado = "Pendente Delivery", transaca
     const nome = document.getElementById('cliente-nome').value.trim();
     const telefone = padronizarTelefone(document.getElementById('cliente-telefone').value.trim());
     
-    // ⚡ MEMÓRIA PARA O "PEÇA DE NOVO": Salva o telefone e o último carrinho no celular mesmo sem login no Clube
+    // ⚡ MEMÓRIA LOCAL (LGPD): Salva telefone e endereço apenas no celular do próprio cliente
     if (telefone) localStorage.setItem('icesoft_ultimo_telefone', telefone);
+    try {
+        localStorage.setItem('icesoft_dados_entrega_local', JSON.stringify({
+            nome,
+            telefone,
+            cidade: document.getElementById('cliente-cidade')?.value || '',
+            bairro: tipoEntrega === 'delivery' ? (document.getElementById('cliente-bairro')?.value || '') : '',
+            rua: tipoEntrega === 'delivery' ? (document.getElementById('cliente-rua')?.value.trim() || '') : '',
+            numero: tipoEntrega === 'delivery' ? (document.getElementById('cliente-numero')?.value.trim() || '') : '',
+            complemento: tipoEntrega === 'delivery' ? (document.getElementById('cliente-complemento')?.value.trim() || '') : ''
+        }));
+    } catch (e) {}
     const itensNormaisParaMemoria = carrinho.filter(item => !item.isResgate && !String(item.nome).includes('[RESGATE]'));
     if (itensNormaisParaMemoria.length > 0) {
         localStorage.setItem('icesoft_ultimo_pedido_local', JSON.stringify(itensNormaisParaMemoria));
@@ -2707,7 +2752,9 @@ async function buscarDadosClienteCRM(telefoneFormatado) {
             badge.style.display = 'block';
         }
 
-        const res = await fetch(`${API_URL}/vendas/cliente/${encodeURIComponent(telefoneFormatado)}`);
+        const res = await fetch(`${API_URL}/vendas/cliente/${encodeURIComponent(telefoneFormatado)}`, {
+            headers: obterHeadersCliente()
+        });
         const compras = await res.json();
         
         if (compras.length > 0) {
@@ -3160,11 +3207,11 @@ function ativarBarrinhaFidelidade(comprasValidas) {
     // Quantos prêmios ele já conquistou nas compras acima do valor mínimo
     const premiosGanhos = Math.floor(totalPedidos / metaPontos);
     
-    // Quantos ele já usou (observações ou coluna cupom_usado)
+    // Quantos ele já usou (compatível com modo autenticado e modo anônimo LGPD)
     const premiosUsados = comprasValidas.filter(v => 
         !String(v.status || '').toLowerCase().includes('cancelad') &&
         v.status !== 'Aguardando Pagamento' &&
-        ((v.observacoes && v.observacoes.includes('FIDELIDADE_VIP')) || v.cupom_usado === 'FIDELIDADE_VIP')
+        (v.usou_fidelidade === true || (v.observacoes && v.observacoes.includes('FIDELIDADE_VIP')) || v.cupom_usado === 'FIDELIDADE_VIP')
     ).length;
     
     // O saldo real de prêmios que ele pode resgatar hoje
@@ -4117,6 +4164,7 @@ async function iniciarLoginCliente() {
     if (clienteSalvo) {
         if (confirm("Você já está logado! Deseja sair da sua conta?")) {
             localStorage.removeItem('icesoft_cliente');
+            localStorage.removeItem('icesoft_cliente_token');
             atualizarInterfaceLogin(null);
         }
         return;
@@ -4187,8 +4235,11 @@ async function iniciarLoginCliente() {
                 data = await res.json();
             }
 
-            // Sucesso Total: Guarda a carteirinha blindada!
+            // Sucesso Total: Guarda a carteirinha e o crachá blindado de 30 dias!
             localStorage.setItem('icesoft_cliente', JSON.stringify(data.cliente));
+            if (data.token_cliente) {
+                localStorage.setItem('icesoft_cliente_token', data.token_cliente);
+            }
             alert(`🎉 Autenticado com sucesso! Bem-vindo(a) ao Clube, ${data.cliente.nome}!`);
             atualizarInterfaceLogin(data.cliente);
         } else {
@@ -4221,10 +4272,20 @@ async function atualizarInterfaceLogin(cliente) {
             let comprasValidas = [];
             const telFormatado = padronizarTelefone(cliente.telefone || '');
             try {
+                const headersCli = obterHeadersCliente();
                 const [resVendas, resSaldo] = await Promise.all([
-                    fetch(`${API_URL}/vendas/cliente/${encodeURIComponent(telFormatado)}`),
-                    fetch(`${API_URL}/clientes/saldo/${encodeURIComponent(telFormatado)}`)
+                    fetch(`${API_URL}/vendas/cliente/${encodeURIComponent(telFormatado)}`, { headers: headersCli }),
+                    fetch(`${API_URL}/clientes/saldo/${encodeURIComponent(telFormatado)}`, { headers: headersCli })
                 ]);
+
+                // Se for sessão antiga sem token ou vencida, pede novo login 2FA com segurança
+                if (resSaldo.status === 401 || resSaldo.status === 403) {
+                    localStorage.removeItem('icesoft_cliente');
+                    localStorage.removeItem('icesoft_cliente_token');
+                    atualizarInterfaceLogin(null);
+                    return;
+                }
+
                 const todasCompras = await resVendas.json();
                 if (Array.isArray(todasCompras)) {
                     comprasValidas = todasCompras.filter(c => !String(c.status || '').toLowerCase().includes('cancelad') && c.status !== 'Aguardando Pagamento');
@@ -5303,7 +5364,9 @@ async function carregarModuloPecaDeNovo() {
     // 2. Busca o último pedido real na nuvem (se houver telefone identificado)
     if (telefoneBusca) {
         try {
-            const res = await fetch(`${API_URL}/vendas/cliente/${encodeURIComponent(telefoneBusca)}`);
+            const res = await fetch(`${API_URL}/vendas/cliente/${encodeURIComponent(telefoneBusca)}`, {
+                headers: obterHeadersCliente()
+            });
             if (res.ok) {
                 const compras = await res.json();
                 if (Array.isArray(compras) && compras.length > 0) {
