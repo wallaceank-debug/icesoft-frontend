@@ -1,5 +1,11 @@
 const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
 
+function obterHeadersAuth(comJson = false) {
+    const headers = { 'Authorization': `Bearer ${localStorage.getItem('icesoft_token')}` };
+    if (comJson) headers['Content-Type'] = 'application/json';
+    return headers;
+}
+
 window.onload = async () => {
     await carregarConfiguracoes();
 };
@@ -7,8 +13,9 @@ window.onload = async () => {
 // 1. PUXA OS DADOS SALVOS QUANDO VOCÊ ABRE A TELA
 async function carregarConfiguracoes() {
     try {
-        // 👇 MUDANÇA AQUI: Endereço exclusivo para integrações
-        const res = await fetch(`${API_URL}/integracoes`);
+        const res = await fetch(`${API_URL}/integracoes`, {
+            headers: obterHeadersAuth()
+        });
         const configs = await res.json();
 
         if (configs.zap_url) document.getElementById('api-zap-url').value = configs.zap_url;
@@ -119,10 +126,9 @@ async function salvarRecuperacaoCarrinho() {
 // 4. FUNÇÃO UNIVERSAL QUE FAZ O ENVIO E MUDA A COR DO BOTÃO
 async function enviarParaNuvem(payload, botao, textoOriginal, corOriginal) {
     try {
-        // 👇 MUDANÇA AQUI: Enviando para o endereço correto
         const res = await fetch(`${API_URL}/integracoes`, { 
             method: 'PUT', 
-            headers: { 'Content-Type': 'application/json' }, 
+            headers: obterHeadersAuth(true), 
             body: JSON.stringify(payload) 
         });
         
@@ -164,7 +170,9 @@ async function gerarQrCode() {
     btn.disabled = true;
 
     try {
-        const res = await fetch(`${API_URL}/whatsapp/qrcode`);
+        const res = await fetch(`${API_URL}/whatsapp/qrcode`, {
+            headers: obterHeadersAuth()
+        });
         const data = await res.json();
 
         if (data.status === 'CONECTADO') {

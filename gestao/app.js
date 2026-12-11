@@ -1526,25 +1526,30 @@ async function excluirBairro(id) {
 }
 
 // ==========================================
-// 💳 CONFIGURAÇÕES DE PAGAMENTO (PIX)
+// 💳 CONFIGURAÇÕES DE PAGAMENTO (PIX - COFRE BLINDADO)
 // ==========================================
 async function abrirConfigPagamentos() {
     document.getElementById('modal-pagamentos').style.display = 'flex';
-    document.getElementById('mp-token-input').value = '';
-    document.getElementById('mp-token-input').placeholder = 'Buscando chave no cofre...';
+    const input = document.getElementById('mp-token-input');
+    input.value = '';
+    input.placeholder = 'Verificando cofre...';
 
     try {
-        const res = await fetch(`${API_URL}/configuracoes`);
-        const configs = await res.json();
-        
-        if (configs.mp_access_token) {
-            document.getElementById('mp-token-input').value = configs.mp_access_token;
+        const tokenLogin = localStorage.getItem('icesoft_token');
+        const res = await fetch(`${API_URL}/configuracoes/pagamentos`, {
+            headers: { 'Authorization': `Bearer ${tokenLogin}` }
+        });
+        if (!res.ok) throw new Error('Sessão expirada');
+        const dados = await res.json();
+
+        if (dados.configurado) {
+            input.placeholder = `✅ Chave salva (${dados.token_mascarado}). Cole uma nova só se quiser trocar.`;
         } else {
-            document.getElementById('mp-token-input').placeholder = 'APP_USR-... (Cole sua chave aqui)';
+            input.placeholder = 'APP_USR-... (Cole sua chave aqui)';
         }
     } catch (e) {
-        console.error("Erro ao carregar token", e);
-        document.getElementById('mp-token-input').placeholder = 'APP_USR-...';
+        console.error("Erro ao consultar cofre", e);
+        input.placeholder = 'Faça login novamente para acessar o cofre.';
     }
 }
 
@@ -1554,19 +1559,28 @@ function fecharConfigPagamentos() {
 
 async function salvarConfigPagamentos() {
     const token = document.getElementById('mp-token-input').value.trim();
-    if (!token) return alert("⚠️ O campo do Access Token não pode ficar vazio!");
+    if (!token) return alert("⚠️ Cole a nova chave do Mercado Pago para salvar.");
 
     const btn = document.getElementById('btn-salvar-pagamentos');
     btn.innerText = '⏳ Salvando no Cofre...';
     btn.disabled = true;
 
     try {
-        await fetch(`${API_URL}/configuracoes`, {
+        const tokenLogin = localStorage.getItem('icesoft_token');
+        const res = await fetch(`${API_URL}/configuracoes/pagamentos`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${tokenLogin}`
+            },
             body: JSON.stringify({ mp_access_token: token })
         });
-        
+
+        if (!res.ok) {
+            alert("❌ Sessão expirada ou sem permissão. Faça login novamente.");
+            return;
+        }
+
         alert("✅ Chave do Mercado Pago blindada e salva com sucesso!");
         fecharConfigPagamentos();
     } catch (e) {

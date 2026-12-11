@@ -239,7 +239,10 @@ async function iniciarDisparos() {
             // 2. Registra na memória do banco de dados (Marketing ROI)
             await fetch(`${API_URL}/marketing/registro`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${cracha}`
+                },
                 body: JSON.stringify({
                     telefone: cliente.telefone,
                     nome: cliente.nome,

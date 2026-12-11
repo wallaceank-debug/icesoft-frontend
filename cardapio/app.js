@@ -1931,10 +1931,7 @@ async function processarEnvioWhatsApp() {
     let totalFinal = (subtotal + taxaEntrega) - desconto;
     if (totalFinal < 0) totalFinal = 0;
 
-    // Registra o cupom se houver
-    if (cupomAtivo) {
-        await registrarUsoCupomNaNuvem(cupomAtivo.codigo, totalFinal);
-    }
+    // A contagem do cupom agora é feita de forma segura e única direto no servidor ao registrar a venda
 
     // 📸 3. META PIXEL: Avisa o Facebook da Compra (COM O VALOR REAL) ANTES de limpar o carrinho!
     try {
