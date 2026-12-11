@@ -381,6 +381,13 @@ function calcularCustoComplementosGratisPrec(produto, grupoIgnorarId = null) {
         const grupo = (listaGrupos || []).find(g => Number(g.id) === gId);
         if (!grupo || grupo.ativo === false) return;
 
+        const tipoGrupo = grupo.tipo_grupo || 'complemento';
+        if (tipoGrupo === 'sabor_incluso') {
+            linhasDetalhe.push(`${grupo.nome}: ignorado (escolha de sabor já na ficha)`);
+            return;
+        }
+        if (tipoGrupo === 'tamanho') return;
+
         const limiteEfetivo = Number(
             limitesCustom[gId] !== undefined ? limitesCustom[gId] :
             (limitesCustom[String(gId)] !== undefined ? limitesCustom[String(gId)] : grupo.limite)
@@ -483,11 +490,21 @@ function calcularRaioXProdutoPrec(produto, visitados = new Set()) {
 let mapaLinhasProdutosPrec = {};
 
 function grupoEhVariacaoTamanhoPrec(produto, grupo, limiteEfetivo, prodTemFichaPropria) {
-    if (!grupo || grupo.ativo === false || limiteEfetivo !== 1) return false;
+    if (!grupo || grupo.ativo === false) return false;
+    const tipoGrupo = grupo.tipo_grupo || 'complemento';
+
+    // Grupos marcados como escolha de sabor nunca são tratados como variação de tamanho
+    if (tipoGrupo === 'sabor_incluso') return false;
+
     const itens = parseJsonSeguroPrec(grupo.itens, []);
     if (!Array.isArray(itens)) return false;
     const itensAtivos = itens.filter(it => it && it.ativo !== false);
     if (itensAtivos.length === 0) return false;
+
+    // Grupo marcado explicitamente como Variação de Tamanho
+    if (tipoGrupo === 'tamanho') return true;
+
+    if (limiteEfetivo !== 1) return false;
 
     const algumTemFicha = itensAtivos.some(it => calcularCustoFichaJsonPrec(it.insumos_json).qtdItens > 0);
     const nomeGrupoNorm = normalizarTextoPrec(grupo.nome);
@@ -1261,10 +1278,13 @@ function obterAdicionaisFiltradosPrec() {
     const gruposDeTamanho = obterIdsGruposVariacaoPrec();
     const lista = [];
     (listaGrupos || []).forEach(g => {
-        if (gruposDeTamanho.has(Number(g.id))) return;
+        const tipoGrupo = g.tipo_grupo || 'complemento';
+        if (tipoGrupo === 'tamanho' || gruposDeTamanho.has(Number(g.id))) return;
         if (grupoIdFiltro && String(g.id) !== String(grupoIdFiltro)) return;
         const itens = parseJsonSeguroPrec(g.itens, []);
         if (!Array.isArray(itens)) return;
+
+        const ehSaborIncluso = tipoGrupo === 'sabor_incluso';
 
         itens.forEach((item, index) => {
             if (!item) return;
@@ -1276,13 +1296,13 @@ function obterAdicionaisFiltradosPrec() {
 
             if (termo && !normalizarTextoPrec(item.nome).includes(termo) && !normalizarTextoPrec(g.nome).includes(termo)) return;
             if (tipo === 'pagos' && precoDel <= 0 && precoPdv <= 0) return;
-            if (tipo === 'sem_ficha' && temFicha) return;
+            if (tipo === 'sem_ficha' && (temFicha || (ehSaborIncluso && precoDel <= 0 && precoPdv <= 0))) return;
 
             const lucroAtual = calcularLucroLiquidoPrec(precoDel, ficha.custo);
             const sugerido = temFicha ? calcularPrecoSugeridoPrec(ficha.custo) : 0;
 
             lista.push({
-                chave, grupoId: g.id, grupoNome: g.nome, index, item,
+                chave, grupoId: g.id, grupoNome: g.nome, tipoGrupo, index, item,
                 precoDel, precoPdv, custo: ficha.custo, temFicha, lucroAtual, sugerido
             });
         });
@@ -1325,13 +1345,19 @@ function renderizarTabelaAdicionaisPrec() {
             ? `<button type="button" onclick="abrirModalAdicional(${it.grupoId}, ${it.index})" style="background:#fff3e0; color:#e65100; border:1px solid #ffb74d; border-radius:10px; font-size:0.7rem; padding:1px 7px; cursor:pointer; font-weight:700; margin-left:4px;">⚠️ Sem Ficha</button>`
             : `<button type="button" onclick="abrirModalAdicional(${it.grupoId}, ${it.index})" style="background:none; border:none; cursor:pointer; font-size:0.8rem;" title="Editar ficha deste adicional">✏️</button>`;
 
+        const badgeSabor = it.tipoGrupo === 'sabor_incluso'
+            ? (it.precoDel > 0 || it.precoPdv > 0
+                ? `<span style="background:#e8f5e9; color:#2e7d32; border-radius:10px; font-size:0.68rem; padding:1px 6px; font-weight:700; margin-left:4px;">🍨 Sabor Pago</span>`
+                : `<span style="background:#f1f5f9; color:#64748b; border-radius:10px; font-size:0.68rem; padding:1px 6px; font-weight:600; margin-left:4px;">🍨 Sabor Incluso</span>`)
+            : '';
+
         html += `
             <tr style="${est.marcado ? 'background:#f3e5f555;' : ''}">
                 <td style="text-align:center;">
                     <input type="checkbox" ${est.marcado ? 'checked' : ''} onchange="toggleSelecaoAdicPrec('${it.chave}', this.checked)" style="width:17px; height:17px; accent-color:#9C27B0; cursor:pointer;">
                 </td>
                 <td>
-                    <div style="font-weight:600; color:#1e293b;">${escaparHtmlPrec(it.item.nome)} ${badgeSemFicha}</div>
+                    <div style="font-weight:600; color:#1e293b;">${escaparHtmlPrec(it.item.nome)} ${badgeSabor} ${badgeSemFicha}</div>
                     <div style="font-size:0.74rem; color:#64748b;">Grupo: ${escaparHtmlPrec(it.grupoNome)}${it.item.ativo === false ? ' • 🔴 Pausado' : ''}</div>
                 </td>
                 <td style="text-align:right; font-weight:600;">${fmtMoedaPrec(it.custo)}</td>

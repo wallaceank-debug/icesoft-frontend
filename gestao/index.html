@@ -1022,6 +1022,20 @@
                     <label for="grupo-obrigatorio" style="font-weight: bold; color: #333; cursor: pointer;">Este grupo é OBRIGATÓRIO?</label>
                 </div>
 
+                <div style="margin-bottom: 15px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px dashed #cbd5e1; text-align: left;">
+                    <label for="grupo-tipo" style="font-weight: 700; color: #334155; font-size: 0.85rem; display: block; margin-bottom: 6px;">
+                        🧮 Classificação na Precificação:
+                    </label>
+                    <select id="grupo-tipo" onchange="atualizarDicaTipoGrupo()" class="input-padrao" style="width: 100%; margin-bottom: 6px; background: #fff; box-sizing: border-box;">
+                        <option value="complemento">🍓 Complementos / Adicionais (padrão)</option>
+                        <option value="sabor_incluso">🍨 Escolha de Sabor / Base (já na ficha do produto)</option>
+                        <option value="tamanho">📏 Variação de Tamanho (ex: 300ml / 500ml)</option>
+                    </select>
+                    <small id="grupo-tipo-dica" style="display: block; color: #64748b; font-size: 0.76rem; line-height: 1.35;">
+                        Itens grátis entram na coluna "Compl. Grátis" do produto. Itens pagos aparecem em "Adicionais Pagos".
+                    </small>
+                </div>
+
                 <div class="modal-botoes">
                     <button id="btn-excluir-grupo" onclick="excluirGrupoModal()" class="btn-cancelar" style="background: #f44336; color: white; display: none;">🗑️ Excluir</button>
                     <button onclick="fecharModalGrupo()" class="btn-cancelar">Cancelar</button>

@@ -321,6 +321,12 @@ function renderizarGrupos(filtro = '') {
         // MÁGICA 1: Se tem uma pesquisa ativa, abre a sanfona automaticamente!
         const estaAberto = (gruposAbertos.includes(g.id) || termo !== '') ? 'aberto' : '';
         const badgeObrigatorio = g.obrigatorio ? '<span style="font-size:0.7rem; background:#ffeb3b; color:#f57f17; padding:2px 6px; border-radius:10px; margin-left:8px;">Obrigatório</span>' : '';
+        let badgeTipoGrupo = '';
+        if (g.tipo_grupo === 'sabor_incluso') {
+            badgeTipoGrupo = '<span style="font-size:0.7rem; background:#e8f5e9; color:#2e7d32; padding:2px 7px; border-radius:10px; margin-left:6px; font-weight:600;">🍨 Sabor (na ficha)</span>';
+        } else if (g.tipo_grupo === 'tamanho') {
+            badgeTipoGrupo = '<span style="font-size:0.7rem; background:#ede7f6; color:#5e35b1; padding:2px 7px; border-radius:10px; margin-left:6px; font-weight:600;">📏 Tamanho</span>';
+        }
 
         // Monta os itens (adicionais) de dentro do grupo primeiro
         let itensHtml = '';
@@ -385,7 +391,7 @@ function renderizarGrupos(filtro = '') {
             <div class="grupo-accordion">
                 <div class="grupo-header ${estaAberto} ${classeInativoGrupo}" onclick="toggleGrupo(this, ${g.id})">
                     <div class="grupo-titulo-area">
-                        <span class="grupo-nome">${g.nome} ${badgeObrigatorio}</span>
+                        <span class="grupo-nome">${g.nome} ${badgeObrigatorio} ${badgeTipoGrupo}</span>
                         <span class="grupo-detalhes">Limite: ${g.limite} | ${(g.itens||[]).length} itens</span>
                     </div>
                     <div class="grupo-acoes" onclick="event.stopPropagation()">
@@ -423,7 +429,7 @@ async function toggleGrupoStatus(id, statusAtivo) {
 async function duplicarGrupo(id) {
     const g = listaGrupos.find(x => x.id === id);
     if (!g) return;
-    const dadosDuplicados = { nome: g.nome + " (Cópia)", limite: parseInt(g.limite), itens: g.itens || [], ativo: true, obrigatorio: g.obrigatorio };
+    const dadosDuplicados = { nome: g.nome + " (Cópia)", limite: parseInt(g.limite), itens: g.itens || [], ativo: true, obrigatorio: g.obrigatorio, tipo_grupo: g.tipo_grupo || 'complemento' };
     try {
         await fetch(`${API_URL}/grupos`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(dadosDuplicados) });
         await carregarTudo();
@@ -1017,9 +1023,23 @@ async function salvarProduto() {
 }
 
 // Restante das rotinas mantidas com segurança
+function atualizarDicaTipoGrupo() {
+    const select = document.getElementById('grupo-tipo');
+    const dica = document.getElementById('grupo-tipo-dica');
+    if (!select || !dica) return;
+
+    const textos = {
+        complemento: 'Itens grátis entram na coluna "Compl. Grátis" do produto. Itens pagos aparecem em "Adicionais Pagos".',
+        sabor_incluso: 'Itens grátis (R$ 0,00) são ignorados em "Compl. Grátis" pois já estão na ficha do produto. Sabores pagos/premium continuam aparecendo em "Adicionais Pagos".',
+        tamanho: 'Cada opção deste grupo abre como uma linha de tamanho na Precificação de Produtos (preço base + acréscimo).'
+    };
+    dica.innerText = textos[select.value] || textos.complemento;
+}
+
 function abrirModalGrupo(id = null) {
     const modal = document.getElementById('modal-grupo');
     const titulo = document.getElementById('titulo-modal-grupo') || document.getElementById('modal-titulo-grupo');
+    const selectTipo = document.getElementById('grupo-tipo');
 
     if (id) {
         const g = listaGrupos.find(x => x.id === id);
@@ -1028,6 +1048,7 @@ function abrirModalGrupo(id = null) {
         document.getElementById('grupo-nome').value = g.nome;
         document.getElementById('grupo-limite').value = g.limite;
         document.getElementById('grupo-obrigatorio').checked = g.obrigatorio === true; 
+        if (selectTipo) selectTipo.value = g.tipo_grupo || 'complemento';
         document.getElementById('btn-excluir-grupo').style.display = 'block';
     } else {
         if(titulo) titulo.innerText = "Novo Grupo";
@@ -1035,9 +1056,11 @@ function abrirModalGrupo(id = null) {
         document.getElementById('grupo-nome').value = '';
         document.getElementById('grupo-limite').value = '';
         document.getElementById('grupo-obrigatorio').checked = false;
+        if (selectTipo) selectTipo.value = 'complemento';
         document.getElementById('btn-excluir-grupo').style.display = 'none';
     }
     
+    atualizarDicaTipoGrupo();
     modal.style.display = 'flex';
 }
 
@@ -1072,6 +1095,7 @@ async function salvarGrupo() {
     const nome = document.getElementById('grupo-nome').value;
     const limite = document.getElementById('grupo-limite').value;
     const obrigatorio = document.getElementById('grupo-obrigatorio').checked; 
+    const tipo_grupo = document.getElementById('grupo-tipo')?.value || 'complemento';
 
     if (!nome || !limite) return alert("⚠️ Preencha o nome e o limite!");
 
@@ -1086,7 +1110,8 @@ async function salvarGrupo() {
         limite: parseInt(limite), 
         itens, 
         ativo: true, 
-        obrigatorio: obrigatorio 
+        obrigatorio: obrigatorio,
+        tipo_grupo: tipo_grupo
     };
 
     try {
