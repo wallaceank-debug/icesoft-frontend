@@ -569,7 +569,10 @@ async function atualizarBadgeMesasGlobal() {
     try {
         // Usa a sua API da Icesoft para verificar
         const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
-        const resposta = await fetch(`${API_URL}/mesas`);
+        const cracha = localStorage.getItem('icesoft_token');
+        const resposta = await fetch(`${API_URL}/mesas`, {
+            headers: { 'Authorization': `Bearer ${cracha}` }
+        });
         const mesasAbertas = await resposta.json();
         
         const badge = document.getElementById('mesas-notification-badge');

@@ -24,6 +24,12 @@ let estadoPrecProdutos = {};
 // { ["grupoId:index"]: { marcado: boolean, novoPreco: number, novoPrecoPdv: number, editadoManual: boolean } }
 let estadoPrecAdicionais = {};
 
+function obterHeadersAuthPrec(comJson = false) {
+    const headers = { 'Authorization': `Bearer ${localStorage.getItem('icesoft_token')}` };
+    if (comJson) headers['Content-Type'] = 'application/json';
+    return headers;
+}
+
 function fmtMoedaPrec(v) {
     return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
 }
@@ -158,7 +164,7 @@ async function salvarParametrosPrecificacao() {
     try {
         const res = await fetch(`${API_URL}/configuracoes`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: obterHeadersAuthPrec(true),
             body: JSON.stringify({ precificacao_config: JSON.stringify(precConfig) })
         });
         if (res.ok) {
@@ -181,12 +187,16 @@ async function puxarTaxasDoDRE() {
         const mesAnteriorStr = `${mesAnteriorDate.getFullYear()}-${String(mesAnteriorDate.getMonth() + 1).padStart(2, '0')}`;
         const mesAtualStr = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
 
-        let res = await fetch(`${API_URL}/financeiro/dre?visao=efetuado&mes=${mesAnteriorStr}`);
+        let res = await fetch(`${API_URL}/financeiro/dre?visao=efetuado&mes=${mesAnteriorStr}`, {
+            headers: obterHeadersAuthPrec()
+        });
         let dre = res.ok ? await res.json() : null;
         let mesUsado = mesAnteriorStr;
 
         if (!dre || Number(dre.receita_bruta) <= 0) {
-            res = await fetch(`${API_URL}/financeiro/dre?visao=efetuado&mes=${mesAtualStr}`);
+            res = await fetch(`${API_URL}/financeiro/dre?visao=efetuado&mes=${mesAtualStr}`, {
+                headers: obterHeadersAuthPrec()
+            });
             dre = res.ok ? await res.json() : null;
             mesUsado = mesAtualStr;
         }
@@ -911,7 +921,7 @@ async function efetivarSimulacaoInsumos() {
     try {
         const res = await fetch(`${API_URL}/insumos/custos-lote`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: obterHeadersAuthPrec(true),
             body: JSON.stringify({ itens: payload })
         });
         if (res.ok) {
@@ -1211,14 +1221,14 @@ async function aplicarPrecosProdutosLote() {
         if (updatesProdutos.length > 0) {
             promessas.push(fetch(`${API_URL}/produtos/precos-lote`, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: obterHeadersAuthPrec(true),
                 body: JSON.stringify({ itens: updatesProdutos })
             }));
         }
         if (updatesGrupos.length > 0) {
             promessas.push(fetch(`${API_URL}/grupos/precos-lote`, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: obterHeadersAuthPrec(true),
                 body: JSON.stringify({ itens: updatesGrupos })
             }));
         }
@@ -1431,7 +1441,7 @@ async function aplicarPrecosAdicionaisLote() {
     try {
         const res = await fetch(`${API_URL}/grupos/precos-lote`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: obterHeadersAuthPrec(true),
             body: JSON.stringify({ itens: selecionados })
         });
         if (res.ok) {

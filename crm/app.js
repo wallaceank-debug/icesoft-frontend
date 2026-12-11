@@ -47,11 +47,16 @@ async function salvarConfigFidelidade() {
     };
 
     try {
-        await fetch(`${API_URL}/configuracoes`, {
+        const cracha = localStorage.getItem('icesoft_token');
+        const res = await fetch(`${API_URL}/configuracoes`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${cracha}`
+            },
             body: JSON.stringify(payload)
         });
+        if (!res.ok) throw new Error('Falha ao salvar');
         
         await carregarConfigs();
         filtrarClientes(); // Repinta a tabela para atualizar as barrinhas!
@@ -305,9 +310,13 @@ async function enviarMensagemZap() {
     btn.disabled = true;
 
     try {
+        const cracha = localStorage.getItem('icesoft_token');
         const res = await fetch(`${API_URL}/whatsapp/disparo-manual`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${cracha}`
+            },
             body: JSON.stringify({ telefone, mensagem })
         });
         

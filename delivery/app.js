@@ -3,6 +3,12 @@ let produtosGlobais = [];
 let cuponsSalvos = []; 
 let bannersSalvos = [];
 
+function obterHeadersAuth(comJson = false) {
+    const headers = { 'Authorization': `Bearer ${localStorage.getItem('icesoft_token')}` };
+    if (comJson) headers['Content-Type'] = 'application/json';
+    return headers;
+}
+
 window.onload = async () => {
     await carregarProdutos(); 
     await carregarConfiguracoes(); 
@@ -127,7 +133,7 @@ async function salvarPersonalizacao() {
         if (inputBanner.files && inputBanner.files.length > 0) {
             const formDataBanner = new FormData();
             formDataBanner.append('imagem', inputBanner.files[0]);
-            const resBanner = await fetch(`${API_URL}/upload`, { method: 'POST', body: formDataBanner });
+            const resBanner = await fetch(`${API_URL}/upload`, { method: 'POST', headers: obterHeadersAuth(), body: formDataBanner });
             const dataBanner = await resBanner.json();
             if (dataBanner.sucesso) {
                 payload.banner_loja = baseUrl + dataBanner.url;
@@ -141,7 +147,7 @@ async function salvarPersonalizacao() {
         if (inputLogo.files && inputLogo.files.length > 0) {
             const formDataLogo = new FormData();
             formDataLogo.append('imagem', inputLogo.files[0]);
-            const resLogo = await fetch(`${API_URL}/upload`, { method: 'POST', body: formDataLogo });
+            const resLogo = await fetch(`${API_URL}/upload`, { method: 'POST', headers: obterHeadersAuth(), body: formDataLogo });
             const dataLogo = await resLogo.json();
             if (dataLogo.sucesso) {
                 payload.logo_loja = baseUrl + dataLogo.url;
@@ -440,7 +446,7 @@ async function salvarCuponsNuvem() {
     try {
         await fetch(`${API_URL}/configuracoes`, { 
             method: 'PUT', 
-            headers: { 'Content-Type': 'application/json' }, 
+            headers: obterHeadersAuth(true), 
             body: JSON.stringify({ cupons_delivery: JSON.stringify(cuponsSalvos) }) 
         });
     } catch (e) {
@@ -480,7 +486,7 @@ async function salvarUpsell() {
 // === FUNÇÃO DE ENVIO UNIVERSAL ===
 async function enviarParaNuvem(payload, botao, textoOriginal, corOriginal) {
     try {
-        const res = await fetch(`${API_URL}/configuracoes`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const res = await fetch(`${API_URL}/configuracoes`, { method: 'PUT', headers: obterHeadersAuth(true), body: JSON.stringify(payload) });
         if (res.ok) {
             botao.style.backgroundColor = "#25D366"; botao.innerText = "✅ Salvo com sucesso!";
             setTimeout(() => { botao.style.backgroundColor = corOriginal; botao.innerText = textoOriginal; }, 3000);
@@ -542,7 +548,7 @@ async function salvarTempoEntrega(tempo, botaoClicado) {
     try {
         await fetch(`${API_URL}/configuracoes`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: obterHeadersAuth(true),
             body: JSON.stringify({ tempo_entrega: tempo })
         });
         botaoClicado.innerText = "✅";
@@ -558,7 +564,7 @@ async function atualizarBadgeMesasGlobal() {
     try {
         // Usa a sua API da Icesoft para verificar
         const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
-        const resposta = await fetch(`${API_URL}/mesas`);
+        const resposta = await fetch(`${API_URL}/mesas`, { headers: obterHeadersAuth() });
         const mesasAbertas = await resposta.json();
         
         const badge = document.getElementById('mesas-notification-badge');
@@ -643,7 +649,7 @@ async function adicionarBannerPromocional() {
 
     try {
         const baseUrl = API_URL.replace('/api', '');
-        const res = await fetch(`${API_URL}/upload`, { method: 'POST', body: formData });
+        const res = await fetch(`${API_URL}/upload`, { method: 'POST', headers: obterHeadersAuth(), body: formData });
         const data = await res.json();
         
         if (data.sucesso) {
