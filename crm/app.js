@@ -59,7 +59,7 @@ async function salvarConfigFidelidade() {
         if (!res.ok) throw new Error('Falha ao salvar');
         
         await carregarConfigs();
-        filtrarClientes(); // Repinta a tabela para atualizar as barrinhas!
+        await carregarClientes(); // Recalcula pedidos válidos no servidor e atualiza a tabela!
         
         btn.innerText = 'Salvo! ✅';
         setTimeout(() => btn.innerText = 'Salvar Regras', 2000);
@@ -147,19 +147,31 @@ function renderizarTabela(lista) {
         // Lógica Visual da Fidelidade (Sincronizada com o Cardápio Digital)
         let htmlFidelidade = '<span style="color:#999; font-size: 0.85rem;">Programa Desligado</span>';
         
+        let faltamParaPremio = 0;
+        let premiosDispCliente = 0;
+
         if (configsFidelidade.ativo) {
             const meta = configsFidelidade.meta;
             const premiosGanhos = Math.floor(pedidosFeitos / meta);
             const premiosDisponiveis = Math.max(0, premiosGanhos - premiosUsados);
             const progressoAtual = pedidosFeitos % meta; 
             const temPremioAguardando = premiosDisponiveis > 0;
+
+            // Progresso Dotado: espelha exatamente a cartela do cliente (+1 selo presente de boas-vindas)
+            const metaExibicao = meta + 1;
+            const selosExibidos = progressoAtual + 1;
+            faltamParaPremio = meta - progressoAtual;
+            premiosDispCliente = premiosDisponiveis;
             
-            const porcentagemBarra = (temPremioAguardando && progressoAtual === 0) ? 100 : (progressoAtual / meta) * 100;
+            const porcentagemBarra = (temPremioAguardando && progressoAtual === 0) ? 100 : (selosExibidos / metaExibicao) * 100;
             const corBarra = temPremioAguardando ? '#25D366' : '#e91e63';
+            const badgeQuaseLa = (!temPremioAguardando && faltamParaPremio <= 2)
+                ? `<span style="background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; padding: 2px 6px; border-radius: 10px; font-size: 0.68rem; font-weight: 800; margin-left: 5px;">🔥 Falta ${faltamParaPremio}</span>`
+                : '';
             
             const textoStatus = temPremioAguardando 
-                ? `<span class="premio-destravado">🎁 ${premiosDisponiveis} Prêmio(s) Disponível(is)!</span> <span style="font-size: 0.75rem; color: #666; font-weight: bold; margin-left: 4px;">(${progressoAtual}/${meta})</span>`
-                : `<span class="status-fidelidade">${progressoAtual} / ${meta} selos (R$ ${configsFidelidade.minPonto}+)</span>`;
+                ? `<span class="premio-destravado">🎁 ${premiosDisponiveis} Prêmio(s) Disponível(is)!</span> <span style="font-size: 0.75rem; color: #666; font-weight: bold; margin-left: 4px;">(${selosExibidos}/${metaExibicao})</span>`
+                : `<span class="status-fidelidade">${selosExibidos} / ${metaExibicao} selos</span>${badgeQuaseLa}`;
 
             htmlFidelidade = `
                 <div>
@@ -168,7 +180,7 @@ function renderizarTabela(lista) {
                         <div class="barra-progresso" style="width: ${porcentagemBarra}%; background-color: ${corBarra};"></div>
                     </div>
                     <div style="font-size: 0.7rem; color: #888; margin-top: 3px;">
-                        Válidos: <strong>${pedidosFeitos}</strong> de ${totalPedidosGeral} pedidos | Resgatados: <strong>${premiosUsados}</strong>
+                        Cartela: <strong>🎁 + ${progressoAtual}/${meta}</strong> (mín. R$ ${configsFidelidade.minPonto}) • Válidos: <strong>${pedidosFeitos}</strong> de ${totalPedidosGeral} | Usados: <strong>${premiosUsados}</strong>
                     </div>
                 </div>
             `;
@@ -187,7 +199,7 @@ function renderizarTabela(lista) {
                         <span style="background: #e0f7fa; color: #00838f; font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1px solid #b2ebf2; display: inline-flex; align-items: center; gap: 4px;" title="Pontos atuais no Clube Icesoft">
                             🎁 ${cliente.pontos_clube || 0} pts
                         </span>
-                        <button onclick="abrirModalZap('${cliente.telefone}', '${nomeLimpo}')" style="background: #25D366; color: white; border: none; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 0.72rem; font-weight: 700; box-shadow: 0 2px 4px rgba(37,211,102,0.3); transition: 0.2s;">
+                        <button onclick="abrirModalZap('${cliente.telefone}', '${nomeLimpo.replace(/'/g, "\\'")}', '${String(cliente.produto_favorito || 'nosso cardápio').replace(/'/g, "\\'")}', ${premiosDispCliente}, ${faltamParaPremio})" style="background: #25D366; color: white; border: none; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 0.72rem; font-weight: 700; box-shadow: 0 2px 4px rgba(37,211,102,0.3); transition: 0.2s;">
                             💬 Enviar Promoção
                         </button>
                     </div>
@@ -287,11 +299,23 @@ function filtrarClientes() {
 // ==========================================
 // FUNÇÕES DE DISPARO WHATSAPP
 // ==========================================
-function abrirModalZap(telefone, nome) {
-    if (!telefone || telefone === 'undefined') return alert("Este cliente não tem um telefone registado válido.");
+function abrirModalZap(telefone, nome, produtoFavorito = '', premiosDisponiveis = 0, faltamSelos = 0) {
+    if (!telefone || telefone === 'undefined') return alert("Este cliente não tem um telefone registrado válido.");
     document.getElementById('zap-telefone-cliente').value = telefone;
     document.getElementById('zap-nome-cliente').innerText = nome;
-    document.getElementById('zap-mensagem').value = '';
+
+    const primeiroNome = String(nome || 'Cliente').split(' ')[0];
+    const favTexto = produtoFavorito && produtoFavorito !== 'Diversos' ? ` (${produtoFavorito})` : '';
+    let sugestao = '';
+
+    if (premiosDisponiveis > 0) {
+        sugestao = `Oi, ${primeiroNome}! 🍦 Passando para lembrar que você já tem prêmio liberado no seu Cartão Fidelidade da Icesoft! Que tal aproveitar hoje? Peça em: https://icesoftsorvetes.com.br`;
+    } else if (faltamSelos > 0 && faltamSelos <= 2) {
+        const palavra = faltamSelos === 1 ? 'falta apenas 1 pedido' : `faltam só ${faltamSelos} pedidos`;
+        sugestao = `Oi, ${primeiroNome}! ⭐ Vi aqui na sua cartela da Icesoft que ${palavra} para você destravar seu prêmio! Bateu vontade do seu favorito${favTexto}? Peça aqui: https://icesoftsorvetes.com.br`;
+    }
+
+    document.getElementById('zap-mensagem').value = sugestao;
     document.getElementById('modal-zap').style.display = 'flex';
 }
 

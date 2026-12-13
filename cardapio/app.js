@@ -1,7 +1,7 @@
 const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
 
 // ⚙️ CONFIGURAÇÕES ESTRATÉGICAS 2026/2027 (AJUSTE AQUI QUANDO QUISER)
-let WHATSAPP_LOJA_AJUDA = '55(24)99230-8585'; // Atualizado automaticamente pelo Painel Gestão Delivery
+let WHATSAPP_LOJA_AJUDA = '5524992308585'; // Atualizado automaticamente pelo Painel Gestão Delivery
 const META_FRETE_GRATIS_SACOLA = 45.00; // Meta 2 da Barra Dupla na Sacola
 const CIDADES_FRETE_GRATIS = ['Porto Real']; // 👈 Se liberar frete grátis > R$ 45 em Quatis também, mude para ['Porto Real', 'Quatis']
 
@@ -1777,14 +1777,13 @@ function atualizarTotalCheckout() {
             const opcaoSelecionada = selectBairro.options[selectBairro.selectedIndex];
             taxaEntrega = Number(opcaoSelecionada.getAttribute('data-taxa')) || 0;
 
-            // Se bater a meta em Porto Real, zera a matemática
-            if (nomeCidade === 'Porto Real' && subtotal >= 45.00) {
+            // Quatis é sempre grátis; Porto Real zera a partir de R$ 45,00
+            if (nomeCidade === 'Quatis' || (nomeCidade === 'Porto Real' && subtotal >= 45.00) || taxaEntrega === 0) {
                 taxaEntrega = 0; 
                 if (taxaDisplay) {
                     taxaDisplay.innerHTML = `<span style="background: #e8f5e9; color: #2e7d32; padding: 2px 8px; border-radius: 8px; font-size: 0.85rem; font-weight: bold;">🎉 Grátis!</span>`;
                 }
             } else {
-                // Preço normal para o resto ou se não bateu a meta
                 if (taxaDisplay) {
                     taxaDisplay.innerText = `R$ ${taxaEntrega.toFixed(2).replace('.', ',')}`;
                     taxaDisplay.style.color = "#666";
@@ -2087,11 +2086,11 @@ async function abrirTelaRastreio() {
             const metaPontos = window.metaFidelidadeGlobal || 5; 
             
             let pontosNaCartela = totalPedidos % metaPontos;
-            // Se completou a cartela exata (ex: 10, 20), mostra 10 em vez de 0
             if (totalPedidos > 0 && pontosNaCartela === 0) pontosNaCartela = metaPontos;
             
-            // Atualiza a bolha do CRM Fidelidade com o loop correto
-            document.getElementById('rastreio-fidelidade-qtd').innerText = pontosNaCartela;
+            // Progresso Dotado: +1 selo de boas-vindas já carimbado (ex: 6 espaços)
+            const selosExibidosRastreio = pontosNaCartela + 1;
+            document.getElementById('rastreio-fidelidade-qtd').innerText = `${selosExibidosRastreio} de ${metaPontos + 1}`;
             
             // Atualiza a cor visual na tela
             atualizarStatusVisualRastreio(ultimoPedido.status);
@@ -2373,15 +2372,16 @@ function renderizarUpsellCheckout() {
     const minPonto = Number(window.minimoParaGanharPontoGlobal) > 0 ? Number(window.minimoParaGanharPontoGlobal) : 30;
     const idsNoCarrinho = new Set(carrinho.map(i => Number(i.produtoId)));
 
-    // Calcula quanto falta para a próxima conquista (Meta 1: Selo -> Meta 2: Frete Grátis)
+    // Calcula quanto falta para a próxima conquista (Quatis: foco no Selo | Porto Real: Selo -> Frete Grátis)
+    const ehQuatis = obterCidadeClienteAtual().toLowerCase() === 'quatis';
     let faltaProximaMeta = 0;
     let nomeProximaMeta = '';
     if (subtotal < minPonto) {
         faltaProximaMeta = minPonto - subtotal;
         nomeProximaMeta = 'seu Selo Fidelidade';
-    } else if (subtotal < META_FRETE_GRATIS_SACOLA) {
+    } else if (!ehQuatis && subtotal < META_FRETE_GRATIS_SACOLA) {
         faltaProximaMeta = META_FRETE_GRATIS_SACOLA - subtotal;
-        nomeProximaMeta = 'Entrega Grátis';
+        nomeProximaMeta = 'Entrega Grátis (PR)';
     }
 
     const idsSeguros = idsUpsellGlobais.map(id => Number(id));
@@ -3245,12 +3245,14 @@ function bloquearLoja(mensagem) {
 function liberarLoja() {
     isLojaAbertaGlobal = true;
 
-    // Volta o textinho normal para Recebendo Pedidos com a bolinha verde
     const indicador = document.getElementById('indicador-status-loja');
     if (indicador) {
         indicador.innerHTML = '🟢 Recebendo pedidos';
-        indicador.style.color = '#25D366';
+        indicador.style.color = '#047857';
+        indicador.style.background = '#ecfdf5';
     }
+    const indicadorTempo = document.getElementById('indicador-tempo-entrega');
+    if (indicadorTempo) indicadorTempo.style.display = 'flex';
 }
 
 // ==========================================
@@ -3368,26 +3370,28 @@ function ativarBarrinhaFidelidade(comprasValidas) {
         }
     }
 
-    // 📊 UI DA BARRA DE PROGRESSO (Sempre visível mostrando a cartela atual)
-    const porcentagemAtual = (pontosNaCartela / metaPontos) * 100;
+    // 📊 UI DA BARRA DE PROGRESSO COM PROGRESSO DOTADO (1º selo presente de boas-vindas)
+    const metaExibicao = metaPontos + 1;
+    const selosExibidos = pontosNaCartela + 1;
+    const porcentagemAtual = (selosExibidos / metaExibicao) * 100;
     
     // 🛑 TRAVA DE ACÚMULO: Mostra se vai ganhar ou se falta valor
     let vaiGanharPonto = true;
-    let porcentagemFutura = (1 / metaPontos) * 100;
-    let mensagem = `Você tem <strong>${pontosNaCartela}</strong> pontos e ganhará <strong style="color: #FF9800;">+ 1</strong> neste pedido!`;
+    let porcentagemFutura = (1 / metaExibicao) * 100;
+    let mensagem = `Você tem <strong>${selosExibidos}</strong> selos e ganhará <strong style="color: #FF9800;">+ 1</strong> neste pedido!`;
     
     if (window.minimoParaGanharPontoGlobal > 0 && subtotalAtual < window.minimoParaGanharPontoGlobal) {
         vaiGanharPonto = false;
-        porcentagemFutura = 0; // Apaga a barrinha laranja que pisca
+        porcentagemFutura = 0;
         let faltaParaPonto = window.minimoParaGanharPontoGlobal - subtotalAtual;
-        mensagem = `Adicione mais <strong>R$ ${faltaParaPonto.toFixed(2).replace('.', ',')}</strong> para ganhar 1 ponto nesta compra!`;
+        mensagem = `Adicione mais <strong>R$ ${faltaParaPonto.toFixed(2).replace('.', ',')}</strong> para ganhar +1 selo nesta compra!`;
     } else {
         if (pontosNaCartela === metaPontos - 1) {
-            mensagem = `Você tem <strong>${pontosNaCartela}</strong> pontos. Este pedido vai <strong>completar sua cartela!</strong> 🎉`;
+            mensagem = `Você tem <strong>${selosExibidos}</strong> selos. Este pedido vai <strong>completar sua cartela!</strong> 🎉`;
         } else if (pontosNaCartela === 0 && totalPedidos === 0) {
-            mensagem = `Ganhe seu <strong>1º ponto</strong> ao finalizar este pedido! 🎉`;
+            mensagem = `Você já começou com <strong>1 selo de presente 🎁</strong>! Ganhe o 2º ao finalizar este pedido!`;
         } else if (pontosNaCartela === 0 && totalPedidos > 0) {
-            mensagem = `Cartela nova! Ganhe o <strong>1º ponto</strong> desta rodada ao finalizar! 🎉`;
+            mensagem = `Cartela nova já com <strong>1 selo presente 🎁</strong>! Ganhe mais 1 ao finalizar!`;
         }
     }
 
@@ -3425,7 +3429,7 @@ function ativarBarrinhaFidelidade(comprasValidas) {
         ${htmlPremio}
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
             <strong style="color: #333; font-size: 1rem;">⭐ Cartão Fidelidade</strong>
-            <span style="background: var(--cor-primaria, #e91e63); color: white; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold;">${pontosNaCartela} / ${metaPontos}</span>
+            <span style="background: var(--cor-primaria, #e91e63); color: white; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold;">${selosExibidos} / ${metaExibicao}</span>
         </div>
         <div style="background: #f0f0f0; border-radius: 10px; height: 12px; width: 100%; overflow: hidden; display: flex; position: relative;">
             <div style="background: #4CAF50; height: 100%; width: ${porcentagemAtual}%; transition: 1s ease-in-out;"></div>
@@ -5679,7 +5683,7 @@ async function carregarModuloPecaDeNovo() {
             prodOriginal = produtosDaNuvem.find(p => p.nome.toLowerCase() === nomeBase.toLowerCase());
         }
 
-        if (prodOriginal) {
+        if (prodOriginal && !prodOriginal._esgotadoHoje) {
             itensDisponiveisHoje.push({
                 nomeExibicao: nomeLimpo,
                 preco: Number(item.preco) || Number(prodOriginal.preco),
@@ -5811,7 +5815,7 @@ function restaurarCarrinhoDaMemoria() {
 
             if (item.produtoId) {
                 const prodAtual = produtosDaNuvem.find(p => Number(p.id) === Number(item.produtoId));
-                if (!prodAtual) continue; // Produto foi pausado ou esgotou
+                if (!prodAtual || prodAtual._esgotadoHoje) continue; // Produto foi pausado ou esgotou hoje
 
                 if (prodAtual.controlar_estoque === true) {
                     const qtdJaContada = contagemPorProduto[prodAtual.id] || 0;
