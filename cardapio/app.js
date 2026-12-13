@@ -360,18 +360,6 @@ function renderizarCardapio(lista) {
 
     let primeiraVisivel = true;
 
-    // Helper de alergênicos dominantes em sorveterias (Leite, Amendoim, Avelã, Glúten)
-    const obterHtmlAlergenos = (p) => {
-        const texto = `${p.nome || ''} ${p.descricao || ''} ${p.categoria || ''}`.toLowerCase();
-        const tags = [];
-        if (/(sorvete|milk\s?shake|ninho|leite|creme|nutella|chocolate|brownie|oreo|ovomaltine|trufado|sensa[çc][ãa]o|dois amores)/i.test(texto)) tags.push('Leite');
-        if (/(pa[çc]oca|amendoim)/i.test(texto)) tags.push('Amendoim');
-        if (/(nutella|avel[ãa]|castanha)/i.test(texto)) tags.push('Avelã');
-        if (/(oreo|ovomaltine|brownie|granola|biscoito|bolacha|trigo|waffle|casquinha)/i.test(texto)) tags.push('Glúten');
-        if (tags.length === 0) return '';
-        return `<div class="linha-alergenos">${tags.slice(0, 3).map(t => `<span class="badge-alergeno">Contém ${t}</span>`).join('')}</div>`;
-    };
-
     secoesParaRenderizar.forEach((secao) => {
         const catNome = secao.nome;
         const produtosDestaCategoria = secao.produtos;
@@ -462,7 +450,6 @@ function renderizarCardapio(lista) {
                 ? `<p style="margin: 5px 0 0 0; color: #475569; font-size: 0.84rem; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${descricaoLimpa}</p>` 
                 : ``;
 
-            const htmlAlergenos = obterHtmlAlergenos(p);
             const acaoClique = isEsgotado ? '' : `onclick="verificarAdicao(${p.id})"`;
             const classeCard = isEsgotado ? 'produto-card produto-esgotado' : 'produto-card';
             const botaoCard = isEsgotado
@@ -482,7 +469,6 @@ function renderizarCardapio(lista) {
                             ${badgePontosGanhos}
                         </div>
                         ${htmlDescricao}
-                        ${htmlAlergenos}
                         ${badgeResgate}
                     </div>
                     
