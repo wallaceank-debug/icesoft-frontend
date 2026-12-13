@@ -13,6 +13,7 @@ window.onload = async () => {
     await carregarProdutos(); 
     await carregarConfiguracoes(); 
     atualizarBadgeMesasGlobal();
+    carregarPainelKpisSemanal(7);
 };
 
 async function carregarProdutos() {
@@ -38,6 +39,9 @@ async function carregarConfiguracoes() {
         if (configs.horarios_loja) document.getElementById('config-horarios').value = configs.horarios_loja;
         if (configs.pagamentos_loja) document.getElementById('config-pagamentos').value = configs.pagamentos_loja;
         if (configs.pedido_minimo_delivery) document.getElementById('config-pedido-minimo').value = configs.pedido_minimo_delivery;
+        if (configs.whatsapp_ajuda && document.getElementById('config-whatsapp-ajuda')) {
+            document.getElementById('config-whatsapp-ajuda').value = configs.whatsapp_ajuda;
+        }
         
         // 🖼️ Puxa as Imagens Salvas para mostrar no Preview
         if (configs.banner_loja) document.getElementById('preview-img-banner').src = configs.banner_loja;
@@ -261,38 +265,17 @@ function dropDestaque(indexDestino) {
     renderizarListaDestaques();
 }
 
-// 6. Função de salvar super otimizada
+// 6. Função de salvar preservando a ordem exata do arrastar e soltar
 async function salvarDestaques() {
     const btn = document.getElementById('btn-salvar-destaques');
     const textoOriginal = btn.innerText;
     btn.innerText = "Salvando...";
     btn.style.backgroundColor = "#888";
 
-    // Pega o título personalizado
     const novoTitulo = document.getElementById('input-titulo-destaques') ? document.getElementById('input-titulo-destaques').value.trim() || 'Destaques da Casa' : 'Destaques da Casa';
 
-    // Salva a lista na exata ordem que o cliente montou (que está gravada no carrosselAtual)
     enviarParaNuvem({ 
         carrossel_destaques: JSON.stringify(carrosselAtual),
-        titulo_carrossel_destaques: novoTitulo
-    }, btn, textoOriginal, "#FF9800");
-}
-
-async function salvarDestaques() {
-    const btn = document.getElementById('btn-salvar-destaques');
-    const textoOriginal = btn.innerText;
-    btn.innerText = "Salvando...";
-    btn.style.backgroundColor = "#888";
-
-    const checkboxes = document.querySelectorAll('.chk-destaque:checked');
-    const idsSelecionados = Array.from(checkboxes).map(chk => Number(chk.value));
-
-    // 1. Pega o texto que você digitou (se deixar em branco, ele salva o padrão)
-    const novoTitulo = document.getElementById('input-titulo-destaques') ? document.getElementById('input-titulo-destaques').value.trim() || 'Destaques da Casa' : 'Destaques da Casa';
-
-    // 2. Envia os dois juntos na mesma viagem para a nuvem
-    enviarParaNuvem({ 
-        carrossel_destaques: JSON.stringify(idsSelecionados),
         titulo_carrossel_destaques: novoTitulo
     }, btn, textoOriginal, "#FF9800");
 }
@@ -494,16 +477,26 @@ async function enviarParaNuvem(payload, botao, textoOriginal, corOriginal) {
     } catch (e) { alert("Erro de conexão."); botao.innerText = textoOriginal; botao.style.backgroundColor = corOriginal; }
 }
 
+function preencherPadraoIcesoft() {
+    document.getElementById('config-endereco').value = 'Rua Vítor Marcondes Sampaio, 170 - Centro, Quatis - RJ (Entregamos em Quatis com frete grátis e em Porto Real com frete grátis acima de R$ 45,00)';
+    document.getElementById('config-horarios').value = 'Terça a Domingo: 14h às 21h\nSegunda-feira: Fechado';
+    document.getElementById('config-pagamentos').value = 'Pix Online (aprovação na hora), Cartão de Crédito/Débito, Vale-Alimentação (Pluxee, VR e Ticket), Dinheiro e opção de dividir em 2 formas.';
+    alert('✨ Campos preenchidos com o padrão da Icesoft! Confira o WhatsApp de Ajuda e clique em "Salvar Informações".');
+}
+
 async function salvarInformacoesLoja() {
     const btn = document.getElementById('btn-salvar-infos');
     const textoOriginal = btn.innerText;
     btn.innerText = "Salvando...";
     btn.style.backgroundColor = "#888";
 
+    const whatsappLimpo = (document.getElementById('config-whatsapp-ajuda')?.value || '').replace(/\D/g, '');
+
     const payload = {
-        endereco_loja: document.getElementById('config-endereco').value,
-        horarios_loja: document.getElementById('config-horarios').value,
-        pagamentos_loja: document.getElementById('config-pagamentos').value,
+        endereco_loja: document.getElementById('config-endereco').value.trim(),
+        whatsapp_ajuda: whatsappLimpo,
+        horarios_loja: document.getElementById('config-horarios').value.trim(),
+        pagamentos_loja: document.getElementById('config-pagamentos').value.trim(),
         pedido_minimo_delivery: parseFloat(document.getElementById('config-pedido-minimo').value) || 0
     };
 
@@ -712,4 +705,138 @@ async function salvarRecompensas() {
     const idsSelecionados = Array.from(checkboxes).map(chk => Number(chk.value));
 
     enviarParaNuvem({ carrossel_recompensas: JSON.stringify(idsSelecionados) }, btn, textoOriginal, "#f57f17");
+}
+
+// ==========================================
+// 📊 PAINEL SEMANAL DE VALIDAÇÃO (KPIs 2027)
+// ==========================================
+async function carregarPainelKpisSemanal(dias = 7) {
+    const grid = document.getElementById('grid-kpis-semanais');
+    if (!grid) return;
+
+    const btn7 = document.getElementById('btn-kpi-7d');
+    const btn30 = document.getElementById('btn-kpi-30d');
+    if (btn7 && btn30) {
+        const ativoStyle = 'padding: 8px 14px; border-radius: 8px; border: 2px solid #e91e63; background: #e91e63; color: #fff; font-weight: 700; cursor: pointer;';
+        const inativoStyle = 'padding: 8px 14px; border-radius: 8px; border: 2px solid #cbd5e1; background: #fff; color: #475569; font-weight: 700; cursor: pointer;';
+        btn7.style.cssText = dias === 7 ? ativoStyle : inativoStyle;
+        btn30.style.cssText = dias === 30 ? ativoStyle : inativoStyle;
+    }
+
+    grid.innerHTML = '<p style="color: #64748b; grid-column: 1 / -1; text-align: center;">⏳ Atualizando indicadores...</p>';
+
+    try {
+        const res = await fetch(`${API_URL}/relatorios/kpis-delivery-semanal?dias=${dias}`, {
+            headers: obterHeadersAuth()
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.erro || 'Falha ao buscar KPIs');
+
+        const a = d.atual;
+        const ant = d.anterior;
+        const rec = d.recompra_30d;
+
+        const badgeVariacao = (atualVal, antVal, sufixo = '') => {
+            if (!antVal || antVal <= 0) return '<span style="font-size:0.74rem; color:#64748b;">Sem base anterior</span>';
+            const diff = ((atualVal - antVal) / antVal) * 100;
+            const sinal = diff >= 0 ? '▲ +' : '▼ ';
+            const cor = diff >= 0 ? '#059669' : '#dc2626';
+            return `<span style="font-size:0.74rem; font-weight:700; color:${cor};">${sinal}${diff.toFixed(1)}% vs período ant.${sufixo}</span>`;
+        };
+
+        const montarCardKpi = ({ titulo, valorFmt, subtitulo, metaTexto, statusCor, statusTxt, variacaoHtml, dica }) => `
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 5px solid ${statusCor}; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;">
+                    <strong style="font-size: 0.84rem; color: #334155;">${titulo}</strong>
+                    <span style="background: ${statusCor}1a; color: ${statusCor}; font-size: 0.68rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap;">${statusTxt}</span>
+                </div>
+                <div>
+                    <div style="font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.1;">${valorFmt}</div>
+                    <div style="font-size: 0.76rem; color: #64748b; margin-top: 3px;">${subtitulo}</div>
+                    <div style="margin-top: 4px;">${variacaoHtml}</div>
+                </div>
+                <div style="border-top: 1px dashed #cbd5e1; padding-top: 8px; font-size: 0.74rem; color: #475569; line-height: 1.38;">
+                    <strong style="color:#0f172a;">Meta:</strong> ${metaTexto}<br>
+                    <span>${dica}</span>
+                </div>
+            </div>
+        `;
+
+        // 1. Conversão (CVR)
+        const cvrOk = a.cvr_pct >= 15;
+        const cvrMed = a.cvr_pct >= 6.2;
+        const cardCvr = montarCardKpi({
+            titulo: '🎯 Conversão do Cardápio',
+            valorFmt: `${a.cvr_pct.toFixed(1).replace('.', ',')}%`,
+            subtitulo: `${a.pedidos_site} pedido(s) em ${a.sessoes} visita(s)`,
+            metaTexto: '≥ 6,2% (geral) / 15–25% (Zap/QR)',
+            statusCor: cvrOk ? '#10b981' : (cvrMed ? '#f59e0b' : '#ef4444'),
+            statusTxt: cvrOk ? 'Excelente' : (cvrMed ? 'Na Média' : 'Atenção'),
+            variacaoHtml: badgeVariacao(a.cvr_pct, ant.cvr_pct),
+            dica: cvrMed ? 'Fluxo saudável. Continue testando fotos reais.' : 'Revise fotos da 1ª dobra, tempo de entrega e clareza dos preços.'
+        });
+
+        // 2. Conclusão do Pix Online
+        const temPix = a.pix_iniciados > 0;
+        const pixTaxa = temPix ? a.taxa_pix_pct : 0;
+        const pixOk = temPix && pixTaxa >= 85;
+        const pixMed = temPix && pixTaxa >= 65;
+        const cardPix = montarCardKpi({
+            titulo: '💸 Conclusão Pix Online',
+            valorFmt: temPix ? `${pixTaxa.toFixed(1).replace('.', ',')}%` : '—',
+            subtitulo: `${a.pix_confirmados} pago(s) de ${a.pix_iniciados} gerado(s)`,
+            metaTexto: '≥ 85% pagos (sair de ~55%)',
+            statusCor: !temPix ? '#64748b' : (pixOk ? '#10b981' : (pixMed ? '#f59e0b' : '#ef4444')),
+            statusTxt: !temPix ? 'Sem dados' : (pixOk ? 'Na Meta' : (pixMed ? 'Evoluindo' : 'Atrito Alto')),
+            variacaoHtml: temPix ? badgeVariacao(pixTaxa, ant.taxa_pix_pct || 0) : '<span style="font-size:0.74rem; color:#64748b;">Aguardando pedidos Pix</span>',
+            dica: pixOk ? 'Ótima conversão no Pix online!' : 'Priorize ativar Pix Biométrico (JSR) / Google Pay na próxima etapa.'
+        });
+
+        // 3. Ticket Médio (AOV) do Canal Próprio
+        const aovOk = a.ticket_medio_site >= 35;
+        const aovMed = a.ticket_medio_site >= 30;
+        const cardAov = montarCardKpi({
+            titulo: '💰 Ticket Médio (Site Próprio)',
+            valorFmt: `R$ ${a.ticket_medio_site.toFixed(2).replace('.', ',')}`,
+            subtitulo: `Faturamento site: R$ ${a.faturamento_site.toFixed(2).replace('.', ',')}`,
+            metaTexto: '+15% a +24% (alvo R$ 35–45)',
+            statusCor: aovOk ? '#10b981' : (aovMed ? '#f59e0b' : '#ef4444'),
+            statusTxt: aovOk ? 'Forte' : (aovMed ? 'Selo OK' : 'Abaixo R$ 30'),
+            variacaoHtml: badgeVariacao(a.ticket_medio_site, ant.ticket_medio_site),
+            dica: aovOk ? 'Barra de metas + Produtos-Ponte puxando bem o ticket.' : 'Cadastre 2 itens de R$ 4 a R$ 12 nas Ofertas de Checkout (Produtos-Ponte).'
+        });
+
+        // 4. Fatia do Canal Próprio
+        const fatiaOk = a.fatia_canal_proprio_pct >= 70;
+        const fatiaMed = a.fatia_canal_proprio_pct >= 50;
+        const cardFatia = montarCardKpi({
+            titulo: '🛵 Fatia do Canal Próprio',
+            valorFmt: `${a.fatia_canal_proprio_pct.toFixed(1).replace('.', ',')}%`,
+            subtitulo: `Site: ${a.pedidos_site} | Apps: ${a.pedidos_marketplaces} | Zap: ${a.pedidos_whatsapp}`,
+            metaTexto: '70% a 80% do delivery total',
+            statusCor: fatiaOk ? '#10b981' : (fatiaMed ? '#f59e0b' : '#ef4444'),
+            statusTxt: fatiaOk ? 'Independência' : (fatiaMed ? 'Migrando' : 'Depend. App'),
+            variacaoHtml: badgeVariacao(a.fatia_canal_proprio_pct, ant.fatia_canal_proprio_pct),
+            dica: fatiaOk ? 'Excelente preservação de margem!' : 'Coloque encarte com QR Code em 100% dos pedidos do Aiqfome.'
+        });
+
+        // 5. Recompra em 30 dias
+        const recOk = rec.taxa_pct >= 30;
+        const recMed = rec.taxa_pct >= 18;
+        const cardRecompra = montarCardKpi({
+            titulo: '🔄 Recompra em 30 Dias',
+            valorFmt: `${rec.taxa_pct.toFixed(1).replace('.', ',')}%`,
+            subtitulo: `${rec.recorrentes} cliente(s) voltaram de ${rec.base_ativa} ativos`,
+            metaTexto: '30% a 50% (Cartela + 1º Selo)',
+            statusCor: recOk ? '#10b981' : (recMed ? '#f59e0b' : '#ef4444'),
+            statusTxt: recOk ? 'Fidelizado' : (recMed ? 'Moderado' : 'Baixo'),
+            variacaoHtml: '<span style="font-size:0.74rem; color:#64748b;">Janela fixa dos últimos 30 dias</span>',
+            dica: recOk ? 'Clube de Selos girando forte!' : 'Mande lembrete no Zap entre 14 e 21 dias p/ quem está a 1–2 selos do prêmio.'
+        });
+
+        grid.innerHTML = cardCvr + cardPix + cardAov + cardFatia + cardRecompra;
+    } catch (e) {
+        console.error(e);
+        grid.innerHTML = '<p style="color: #dc2626; grid-column: 1 / -1; text-align: center;">⚠️ Não foi possível carregar os indicadores semanais agora.</p>';
+    }
 }

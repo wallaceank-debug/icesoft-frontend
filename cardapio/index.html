@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./style.css?v=2.1">
+    <link rel="stylesheet" href="./style.css?v=2.6">
     <link rel="manifest" href="./manifest.json">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
     
@@ -977,75 +977,62 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
         <button onclick="document.getElementById('banner-instagram').style.display='none'" style="position: absolute; right: 14px; top: 12px; background: none; border: none; color: white; font-size: 1.8rem; cursor: pointer; font-weight: bold; line-height: 1; min-height: auto;">&times;</button>
     </div>
 
-    <!-- TELA DE CARREGAMENTO -->
-    <div id="tela-carregamento" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg-claro, #f8fafc); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.4s ease;">
-        <div style="font-size: 4rem; animation: pulse 1.4s infinite;">🍦</div>
-        <h3 style="color: var(--texto-principal, #0f172a); margin-top: 16px; font-weight: 800; font-size: 1.1rem;">Preparando cardápio...</h3>
-    </div>
-
-    <!-- OVERLAY LOJA FECHADA -->
-    <div id="overlay-loja-fechada" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15, 23, 42, 0.96); z-index:9999; justify-content:center; align-items:center; flex-direction:column; text-align:center; padding: 24px;">
-        <h1 style="color: #ef4444; font-size: 4rem; margin-bottom: 10px;">🛑</h1>
-        <h2 style="color: white; font-size: 1.8rem; margin-bottom: 12px;">Loja Fechada!</h2>
-        <p style="color: #94a3b8; font-size: 1.05rem; max-width: 380px; line-height: 1.5;">Nosso delivery está pausado no momento. Retornaremos em breve no nosso horário normal de funcionamento!</p>
-    </div>  
-
     <!-- ==========================================
          ABA PRINCIPAL: CARDÁPIO ONLINE
          ========================================== -->
     <div id="aba-cardapio" class="aba-conteudo ativa" style="padding-bottom: 170px;">
-
-        <!-- Faixa Sazonal Black Friday (Some sozinha ao desligar o tema) -->
-        <div class="banner-black-friday">
-            <span class="badge-bf">🖤 BLACK FRIDAY</span>
-            <span>Combos e ofertas especiais por tempo limitado 🍦</span>
-        </div>
         
         <!-- Header Contemporâneo -->
         <header class="app-header-moderno">
-            <div style="display: flex; align-items: center; justify-content: space-between; max-width: 600px; margin: 0 auto;">
+            <div style="display: flex; align-items: center; justify-content: space-between; max-width: 600px; margin: 0 auto; gap: 10px;">
                 
                 <!-- Identidade da Loja -->
-                <div style="display: flex; align-items: center; gap: 14px;">
-                    <img id="img-logo-loja" src="https://api.dicebear.com/7.x/initials/svg?seed=Icesoft&backgroundColor=e91e63&textColor=ffffff" alt="Logo Icesoft" style="width: 58px; height: 58px; border-radius: 18px; object-fit: cover; border: 2px solid var(--cor-primaria); box-shadow: 0 4px 12px rgba(233, 30, 99, 0.18);">
-                    <div>
-                        <h1 id="loja-nome-exibicao" style="margin: 0 0 4px 0; font-size: 1.22rem; color: var(--texto-principal); font-weight: 800;">Icesoft Sorvetes</h1>
-                        <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
-                            <span id="indicador-status-loja" style="color: #10b981; font-weight: 700; font-size: 0.78rem; background: #ecfdf5; padding: 3px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px;">🟢 Recebendo pedidos</span>
-                            <span id="indicador-tempo-entrega" style="background: #fffbeb; color: #d97706; border: 1px solid #fde68a; padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: none; align-items: center; gap: 4px;">⏱️ ~ 45 min</span>
+                <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                    <img id="img-logo-loja" src="https://api.dicebear.com/7.x/initials/svg?seed=Icesoft&backgroundColor=e91e63&textColor=ffffff" alt="Logo Icesoft Sorvetes" width="56" height="56" fetchpriority="high" style="width: 56px; height: 56px; border-radius: 16px; object-fit: cover; border: 2px solid var(--cor-primaria); box-shadow: 0 4px 12px rgba(233, 30, 99, 0.18); flex-shrink: 0;">
+                    <div style="min-width: 0;">
+                        <h1 id="loja-nome-exibicao" style="margin: 0 0 4px 0; font-size: 1.18rem; color: var(--texto-principal); font-weight: 800; line-height: 1.2;">Icesoft Sorvetes</h1>
+                        <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
+                            <span id="indicador-status-loja" style="color: #475569; font-weight: 700; font-size: 0.78rem; background: #f1f5f9; padding: 3px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px;">⏳ Verificando horário...</span>
+                            <span id="indicador-tempo-entrega" style="background: #fffbeb; color: #b45309; border: 1px solid #fde68a; padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: none; align-items: center; gap: 4px;">⏱️ ~ 45 min</span>
                         </div>
                     </div>
                 </div>
                 
-                <!-- Botão Informações da Loja -->
-                <div style="display: flex; gap: 10px;">
-                    <button onclick="abrirModalInfoLoja()" style="background: #f1f5f9; border: 1px solid var(--borda-suave); width: 44px; height: 44px; border-radius: 14px; display: flex; justify-content: center; align-items: center; color: #475569; cursor: pointer; transition: 0.2s;" title="Informações da Loja">
-                        <span class="material-symbols-outlined" style="font-size: 1.35rem;">info</span>
+                <!-- Botão Sobre a Loja (Ícone + Texto para acessibilidade 60+) -->
+                <div style="display: flex; gap: 8px; flex-shrink: 0;">
+                    <button type="button" onclick="abrirModalInfoLoja()" aria-label="Ver endereço, horários e formas de pagamento da loja" style="background: #f1f5f9; border: 1px solid var(--borda-suave); min-height: 48px; padding: 0 12px; border-radius: 14px; display: flex; justify-content: center; align-items: center; gap: 5px; color: #334155; cursor: pointer; font-weight: 700; font-size: 0.82rem; transition: 0.2s;">
+                        <span class="material-symbols-outlined" style="font-size: 1.25rem;" aria-hidden="true">storefront</span>
+                        <span>Sobre</span>
                     </button>
                 </div>
             </div>
 
             <!-- Barra de Busca com Ícone Integrado -->
             <div class="search-wrapper">
-                <span class="material-symbols-outlined icone-busca">search</span>
-                <input type="text" id="busca-produtos" placeholder="O que você deseja pedir hoje?">
+                <span class="material-symbols-outlined icone-busca" aria-hidden="true">search</span>
+                <input type="search" id="busca-produtos" inputmode="search" aria-label="Buscar açaí, sorvete, milkshake ou brownie" placeholder="Buscar açaí, sorvete, milkshake...">
             </div>
         </header>
 
         <!-- Faixa de Categorias (Sticky Glassmorphism) -->
         <div class="faixa-sticky">
-            <span style="font-size: 0.75rem; color: #64748b; margin-left: 22px; display: block; padding-top: 8px; margin-bottom: -2px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">Navegar por categoria</span>
+            <span style="font-size: 0.75rem; color: #475569; margin-left: 22px; display: block; padding-top: 8px; margin-bottom: -2px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">Navegar por categoria</span>
             <div id="menu-categorias-dinamico"></div>
         </div>
 
         <!-- Mensagem de Boas-Vindas / Aviso Rápido -->
         <div style="max-width: 600px; margin: 14px auto 4px auto; padding: 0 20px; box-sizing: border-box;">
-            <div id="loja-mensagem-exibicao" style="display: none; background: #ecfeff; border-radius: 14px; padding: 12px 16px; text-align: center; border: 1px solid #a5f3fc; color: #0e7490; font-size: 0.85rem; font-weight: 600; line-height: 1.4;"></div>
+            <div id="loja-mensagem-exibicao" style="display: none; background: #ecfeff; border-radius: 14px; padding: 12px 16px; text-align: center; border: 1px solid #a5f3fc; color: #0e7490; font-size: 0.88rem; font-weight: 600; line-height: 1.45;"></div>
         </div>
 
-        <!-- Lista de Produtos (Injetada pelo app.js) -->
+        <!-- Lista de Produtos com Skeleton Screen inicial (Evita tela branca e saltos de layout) -->
         <main id="lista-produtos" style="padding: 12px 20px; max-width: 600px; margin: 0 auto;">
-            <!-- Produtos desenhados via JS -->
+            <div class="skeleton-wrapper" aria-busy="true" aria-label="Carregando cardápio">
+                <div class="skeleton-cat"></div>
+                <div class="skeleton-card"><div class="skeleton-img"></div><div class="skeleton-lines"><div class="skeleton-line w-70"></div><div class="skeleton-line w-90"></div><div class="skeleton-line w-40"></div></div></div>
+                <div class="skeleton-card"><div class="skeleton-img"></div><div class="skeleton-lines"><div class="skeleton-line w-60"></div><div class="skeleton-line w-85"></div><div class="skeleton-line w-40"></div></div></div>
+                <div class="skeleton-card"><div class="skeleton-img"></div><div class="skeleton-lines"><div class="skeleton-line w-75"></div><div class="skeleton-line w-80"></div><div class="skeleton-line w-40"></div></div></div>
+            </div>
         </main>
     </div>
 
@@ -1155,6 +1142,8 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
         
         <div style="background:white; width:100%; max-width:560px; border-top-left-radius:28px; border-top-right-radius:28px; max-height:88vh; display: flex; flex-direction: column; animation: slideUp 0.3s ease-out; position: relative; overflow: hidden; box-shadow: 0 -10px 40px rgba(0,0,0,0.2);">
             
+            <button type="button" onclick="fecharModalOpcoes()" aria-label="Fechar opções do produto" class="btn-fechar-modal-flutuante">&times;</button>
+
             <div style="padding: 20px; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch;">
                 <div id="detalhes-produto-topo" style="text-align:center; margin-bottom:20px;"></div>
                 <div id="container-grupos-opcoes"></div>
@@ -1220,8 +1209,11 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
                             <h4 style="margin: 0; font-weight: 800;">Seus Dados Rápidos</h4>
                             <span id="badge-crm" style="display: none; background: #10b981; color: white; padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800;">✅ Cliente Encontrado</span>
                         </div>
-                        <input type="tel" id="cliente-telefone" class="input-clean" placeholder="Seu WhatsApp com DDD (Ex: 24 99999-9999)" autocomplete="tel" style="font-size: 1.05rem; font-weight: 700;">
-                        <input type="text" id="cliente-nome" class="input-clean" placeholder="Seu Nome Completo" autocomplete="name" style="margin-bottom: 0;">
+                        <label for="cliente-telefone" class="campo-label">WhatsApp com DDD <span class="tag-obrig">Obrigatório</span></label>
+                        <input type="tel" id="cliente-telefone" inputmode="tel" class="input-clean" placeholder="Ex: (24) 99999-9999" autocomplete="tel" style="font-weight: 700;">
+
+                        <label for="cliente-nome" class="campo-label">Seu Nome <span class="tag-obrig">Obrigatório</span></label>
+                        <input type="text" id="cliente-nome" class="input-clean" placeholder="Como podemos te chamar?" autocomplete="name" style="margin-bottom: 0;">
                     </div>
 
                     <div class="secao-checkout">
@@ -1233,7 +1225,7 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
                                 <span style="font-size: 1.35rem;">🛵</span>
                                 <div style="flex: 1;">
                                     <strong style="display: block; color: var(--texto-principal);">Receber no meu endereço</strong>
-                                    <span style="font-size: 0.78rem; color: var(--texto-secundario);">Entrega rápida em domicílio</span>
+                                    <span style="font-size: 0.8rem; color: var(--texto-secundario);">Entrega rápida em domicílio</span>
                                 </div>
                                 <div class="radio-customizado marcado"></div>
                             </div>
@@ -1245,26 +1237,54 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
                                 <span style="font-size: 1.35rem;">🏬</span>
                                 <div style="flex: 1;">
                                     <strong style="display: block; color: var(--texto-principal);">Retirar na loja</strong>
-                                    <span style="font-size: 0.78rem; color: #10b981; font-weight: 800;">SEM TAXA DE ENTREGA</span>
+                                    <span style="font-size: 0.8rem; color: #059669; font-weight: 800;">SEM TAXA DE ENTREGA</span>
                                 </div>
                                 <div class="radio-customizado"></div>
                             </div>
                         </label>
 
                         <div id="area-endereco" style="margin-top: 16px;">
+                            <!-- Atalho GPS + ViaCEP -->
+                            <button type="button" id="btn-usar-gps" onclick="usarLocalizacaoGPS()" style="width: 100%; background: #eff6ff; color: #1d4ed8; border: 1.5px dashed #93c5fd; border-radius: 14px; padding: 12px 14px; min-height: 48px; font-weight: 800; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px;">
+                                <span class="material-symbols-outlined" style="font-size: 1.25rem;" aria-hidden="true">my_location</span>
+                                Usar minha localização atual (GPS)
+                            </button>
+
+                            <label for="cliente-cep" class="campo-label">CEP para preencher automático <span class="tag-opc">Opcional</span></label>
+                            <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+                                <input type="text" id="cliente-cep" inputmode="numeric" maxlength="9" class="input-clean" placeholder="Ex: 27410-000" oninput="aoDigitarCep(this)" style="flex: 1; margin-bottom: 0;">
+                                <button type="button" onclick="buscarCepViaCEP(document.getElementById('cliente-cep').value)" style="background: #0f172a; color: #ffffff; border: none; border-radius: 14px; padding: 0 16px; min-height: 48px; font-weight: 700; font-size: 0.88rem; cursor: pointer;">Buscar</button>
+                            </div>
+                            <div id="status-localizacao" style="display: none; font-size: 0.82rem; font-weight: 600; margin-bottom: 10px; padding: 8px 12px; border-radius: 10px;"></div>
+
+                            <label for="cliente-cidade" class="campo-label">Cidade <span class="tag-obrig">Obrigatório</span></label>
                             <select id="cliente-cidade" class="input-clean select-clean" onchange="aoMudarCidade()" style="margin-bottom: 10px;">
                                 <option value="" disabled selected>🏙️ Selecione sua Cidade</option>
                             </select>
 
+                            <label for="cliente-bairro" class="campo-label">Bairro <span class="tag-obrig">Obrigatório</span></label>
                             <select id="cliente-bairro" class="input-clean select-clean" onchange="atualizarTotalCheckout()" disabled>
                                 <option value="" data-taxa="0" disabled selected>📍 Selecione primeiro a Cidade</option>
                             </select>
                             
                             <div style="display: flex; gap: 10px; margin-top: 2px;">
-                                <input type="text" id="cliente-rua" class="input-clean" placeholder="Rua / Avenida" style="flex: 2;">
-                                <input type="text" id="cliente-numero" class="input-clean" placeholder="Nº" style="flex: 1;">
+                                <div style="flex: 2;">
+                                    <label for="cliente-rua" class="campo-label">Rua / Avenida <span class="tag-obrig">Obrigatório</span></label>
+                                    <input type="text" id="cliente-rua" class="input-clean" placeholder="Nome da rua" autocomplete="street-address">
+                                </div>
+                                <div style="flex: 1;">
+                                    <label for="cliente-numero" class="campo-label">Número <span class="tag-obrig">Obrigatório</span></label>
+                                    <input type="text" id="cliente-numero" inputmode="numeric" class="input-clean" placeholder="Nº">
+                                </div>
                             </div>
-                            <input type="text" id="cliente-complemento" class="input-clean" placeholder="Complemento / Ponto de Referência" style="margin-bottom: 0;">
+
+                            <button type="button" id="btn-mostrar-complemento" onclick="toggleCampoComplemento()" style="background: none; border: none; color: var(--cor-primaria); font-weight: 700; font-size: 0.88rem; cursor: pointer; padding: 6px 0; min-height: 44px; display: inline-flex; align-items: center; gap: 4px;">
+                                + Adicionar complemento ou ponto de referência (Opcional)
+                            </button>
+                            <div id="wrap-complemento" style="display: none;">
+                                <label for="cliente-complemento" class="campo-label">Complemento / Referência <span class="tag-opc">Opcional</span></label>
+                                <input type="text" id="cliente-complemento" class="input-clean" placeholder="Casa, apto, perto da padaria..." style="margin-bottom: 0;">
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1435,20 +1455,28 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
                 <button onclick="fecharModalInfoLoja()" style="background: #f1f5f9; border: none; width: 36px; height: 36px; border-radius: 50%; font-size: 1.4rem; cursor: pointer; color: #64748b;">&times;</button>
             </div>
             
-            <div style="margin-bottom: 18px; background: #f8fafc; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-suave);">
-                <h3 style="margin: 0 0 6px 0; color: var(--cor-primaria); font-size: 0.95rem; display: flex; align-items: center; gap: 6px;">📍 Endereço</h3>
-                <p id="modal-endereco-texto" style="margin: 0; color: #475569; font-size: 0.9rem; line-height: 1.45;">Não informado</p>
+            <div style="margin-bottom: 14px; background: #f8fafc; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-suave);">
+                <h3 style="margin: 0 0 6px 0; color: var(--cor-primaria); font-size: 0.95rem; display: flex; align-items: center; gap: 6px;">📍 Endereço e Entrega</h3>
+                <p id="modal-endereco-texto" style="margin: 0; color: #334155; font-size: 0.9rem; line-height: 1.45;">Rua Vítor Marcondes Sampaio, 170 - Centro, Quatis - RJ (Entregamos em Quatis e Porto Real)</p>
             </div>
 
-            <div style="margin-bottom: 18px; background: #f8fafc; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-suave);">
+            <div style="margin-bottom: 14px; background: #f8fafc; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-suave);">
                 <h3 style="margin: 0 0 6px 0; color: var(--cor-primaria); font-size: 0.95rem; display: flex; align-items: center; gap: 6px;">🕒 Horários de Funcionamento</h3>
-                <p id="modal-horarios-texto" style="margin: 0; color: #475569; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap;">Não informado</p>
+                <p id="modal-horarios-texto" style="margin: 0; color: #334155; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap;">Terça a Domingo: 14h às 21h</p>
             </div>
 
-            <div style="margin-bottom: 22px; background: #f8fafc; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-suave);">
+            <div style="margin-bottom: 14px; background: #f8fafc; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-suave);">
                 <h3 style="margin: 0 0 6px 0; color: var(--cor-primaria); font-size: 0.95rem; display: flex; align-items: center; gap: 6px;">💳 Formas de Pagamento</h3>
-                <p id="modal-pagamentos-texto" style="margin: 0; color: #475569; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap;">Não informado</p>
+                <p id="modal-pagamentos-texto" style="margin: 0; color: #334155; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap;">Pix Online (aprovação imediata), Cartão de Crédito/Débito, Vale-Alimentação (Pluxee, VR e Ticket), Dinheiro e opção de dividir em 2 formas.</p>
             </div>
+
+            <div style="margin-bottom: 18px; background: #fffbeb; padding: 12px 14px; border-radius: 14px; border: 1px solid #fde68a; font-size: 0.82rem; color: #78350f; line-height: 1.45;">
+                <strong>⚠️ Alergênicos:</strong> Nossos preparos podem conter leite/lactose, amendoim, avelã/castanhas ou glúten. Em caso de alergia severa, confirme conosco antes de finalizar.
+            </div>
+
+            <button type="button" onclick="abrirAjudaWhatsApp('Dúvida sobre a loja ou cardápio')" style="width: 100%; padding: 14px; background: #25D366; color: #ffffff; border: none; border-radius: 999px; font-weight: 800; font-size: 0.96rem; cursor: pointer; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                💬 Precisa de ajuda? Chamar no WhatsApp
+            </button>
             
             <button onclick="fecharModalInfoLoja()" style="width: 100%; padding: 15px; background: var(--texto-principal); color: #ffffff; border: none; border-radius: 999px; font-weight: 800; font-size: 1rem; cursor: pointer;">Fechar</button>
         </div>
@@ -1499,6 +1527,18 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
                 </div>
             </div>
             
+            <!-- Convite PWA Pós-Compra (Momento de maior satisfação do cliente) -->
+            <div id="card-instalar-pwa-rastreio" style="display: none; background: #ffffff; border: 1.5px solid #fbcfe8; border-radius: 20px; padding: 16px; margin-top: 18px; box-shadow: var(--sombra-card);">
+                <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+                    <div style="background: #fdf2f8; width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0;">📲</div>
+                    <div>
+                        <strong style="color: var(--texto-principal); font-size: 0.96rem; display: block;">Coloque a Icesoft na sua tela inicial</strong>
+                        <span id="texto-pwa-rastreio" style="color: var(--texto-secundario); font-size: 0.82rem; line-height: 1.35;">Peça em 1 toque na próxima vez, sem ocupar memória!</span>
+                    </div>
+                </div>
+                <button type="button" id="btn-instalar-pwa-rastreio" onclick="instalarPWA()" style="width: 100%; background: var(--cor-primaria); color: #ffffff; border: none; padding: 12px; border-radius: 999px; font-weight: 800; font-size: 0.92rem; cursor: pointer;">Instalar App Icesoft</button>
+            </div>
+
             <button id="btn-avaliar-pedido" onclick="abrirModalAvaliacao()" style="display: none; width: 100%; margin-top: 20px; padding: 16px; border-radius: 999px; background: #f59e0b; color: white; font-weight: 800; font-size: 1.05rem; border: none; cursor: pointer; box-shadow: 0 6px 18px rgba(245, 158, 11, 0.3);">⭐ Avaliar Experiência</button>
 
             <button onclick="fecharTelaRastreio()" style="width: 100%; margin-top: 14px; padding: 15px; border-radius: 999px; border: 2px solid var(--cor-primaria); background: transparent; color: var(--cor-primaria); font-weight: 800; font-size: 1rem; cursor: pointer;">Voltar ao Cardápio</button>
@@ -1576,7 +1616,8 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
                 ⏳ Aguardando confirmação do banco...
             </p>
 
-            <button onclick="cancelarPix()" style="width: 100%; background: transparent; color: #94a3b8; border: none; padding: 10px; margin-top: 6px; cursor: pointer; font-weight: 600;">Voltar e trocar forma de pagamento</button>
+            <button type="button" onclick="abrirAjudaWhatsApp('Preciso de ajuda com meu pagamento Pix')" style="width: 100%; background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; border-radius: 999px; padding: 11px; margin-top: 6px; cursor: pointer; font-weight: 700; font-size: 0.86rem;">💬 Precisa de ajuda com o Pix? WhatsApp</button>
+            <button onclick="cancelarPix()" style="width: 100%; background: transparent; color: #64748b; border: none; padding: 10px; margin-top: 4px; cursor: pointer; font-weight: 600;">Voltar e trocar forma de pagamento</button>
         </div>
     </div>
     
@@ -1675,6 +1716,6 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
     </div>
 
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-    <script src="./app.js?v=2.5"></script>
+    <script src="./app.js?v=2.6"></script>
 </body>
 </html>

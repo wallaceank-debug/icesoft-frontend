@@ -1,5 +1,10 @@
 const API_URL = 'https://icesoft-sistema-icesoft-api-v2.tm3i9u.easypanel.host/api';
 
+// ⚙️ CONFIGURAÇÕES ESTRATÉGICAS 2026/2027 (AJUSTE AQUI QUANDO QUISER)
+let WHATSAPP_LOJA_AJUDA = '55(24)99230-8585'; // Atualizado automaticamente pelo Painel Gestão Delivery
+const META_FRETE_GRATIS_SACOLA = 45.00; // Meta 2 da Barra Dupla na Sacola
+const CIDADES_FRETE_GRATIS = ['Porto Real']; // 👈 Se liberar frete grátis > R$ 45 em Quatis também, mude para ['Porto Real', 'Quatis']
+
 function obterHeadersCliente() {
     const token = localStorage.getItem('icesoft_cliente_token');
     return token ? { 'Authorization': `Bearer ${token}` } : {};
@@ -141,11 +146,15 @@ async function carregarTudo() {
         });
 
         produtosDaNuvem = produtosComImagem.filter(p => {
-            // 1. Se estiver inativo (booleano, texto ou zero) ou com estoque zerado, esconde do cardápio e do clube
-            if (p.ativo === false || p.ativo === 'false' || p.ativo === 0) return false;
-            if ((p.controlar_estoque === true || p.controlar_estoque === 'true') && (Number(p.estoque) || 0) <= 0) return false;
+            const controlaEstoque = (p.controlar_estoque === true || p.controlar_estoque === 'true');
+            const estoqueZerado = controlaEstoque && (Number(p.estoque) || 0) <= 0;
+            const inativoManual = (p.ativo === false || p.ativo === 'false' || p.ativo === 0) && !estoqueZerado;
 
-            // 2. Se for um Combo, verifica se todos os produtos de dentro dele estão ativos e têm estoque suficiente
+            // 1. Produto desativado manualmente continua oculto; se zerou estoque hoje, fica visível como "Esgotado hoje"
+            if (inativoManual) return false;
+            p._esgotadoHoje = estoqueZerado;
+
+            // 2. Se for um Combo, checa os itens internos
             if (p.is_combo === true || p.is_combo === 'true') {
                 let itensDoCombo = [];
                 try { itensDoCombo = typeof p.combo_itens === 'string' ? JSON.parse(p.combo_itens || '[]') : (p.combo_itens || []); } catch(e) {}
@@ -153,8 +162,14 @@ async function carregarTudo() {
                 for (let itemFilho of itensDoCombo) {
                     const prodFilho = produtosComImagem.find(x => Number(x.id) === Number(itemFilho.produto_id));
                     const qtdNecessaria = Number(itemFilho.quantidade) || 1;
-                    if (!prodFilho || prodFilho.ativo === false || prodFilho.ativo === 'false' || prodFilho.ativo === 0) return false;
-                    if ((prodFilho.controlar_estoque === true || prodFilho.controlar_estoque === 'true') && (Number(prodFilho.estoque) || 0) < qtdNecessaria) return false;
+                    if (!prodFilho) return false;
+
+                    const filhoControla = (prodFilho.controlar_estoque === true || prodFilho.controlar_estoque === 'true');
+                    const filhoSemEstoque = filhoControla && (Number(prodFilho.estoque) || 0) < qtdNecessaria;
+                    const filhoInativoManual = (prodFilho.ativo === false || prodFilho.ativo === 'false' || prodFilho.ativo === 0) && !filhoSemEstoque;
+
+                    if (filhoInativoManual) return false;
+                    if (filhoSemEstoque) p._esgotadoHoje = true;
                 }
             }
             return true;
@@ -192,6 +207,7 @@ async function carregarTudo() {
         renderizarVitrineClube();
         restaurarCarrinhoDaMemoria(); // 🛍️ NOVO: Restaura a sacola guardada no celular (até 4h)
         carregarModuloPecaDeNovo(); // ⚡ NOVO: Ativa o módulo "Peça de Novo em 1 Toque"
+        carregarVitrineClima(); // 🌦️ Sugestão inteligente pelo clima de Quatis/Porto Real
 
         // 🚀 UX OTIMIZADA: Carrosséis e Banners foram desativados para focar 
         // na conversão direta do cardápio e reduzir a fadiga de decisão (Lei de Hick).
@@ -240,8 +256,9 @@ function renderizarBairros(cidadeFiltro = null) {
         const bairrosFiltrados = bairrosGlobais.filter(b => (b.cidade || 'Quatis') === cidadeFiltro);
 
         bairrosFiltrados.forEach(b => {
-            const taxa = Number(b.taxa);
-            const textoTaxa = taxa > 0 ? `Taxa: R$ ${taxa.toFixed(2).replace('.', ',')}` : 'Grátis';
+            const ehQuatis = String(cidadeFiltro).trim().toLowerCase() === 'quatis';
+            const taxa = ehQuatis ? 0 : Number(b.taxa);
+            const textoTaxa = taxa > 0 ? `Taxa: R$ ${taxa.toFixed(2).replace('.', ',')}` : 'Entrega Grátis';
             selectBairro.innerHTML += `<option value="${b.nome}" data-taxa="${taxa}">${b.nome} - ${textoTaxa}</option>`;
         });
     } else {
@@ -343,24 +360,43 @@ function renderizarCardapio(lista) {
 
     let primeiraVisivel = true;
 
+    // Helper de alergênicos dominantes em sorveterias (Leite, Amendoim, Avelã, Glúten)
+    const obterHtmlAlergenos = (p) => {
+        const texto = `${p.nome || ''} ${p.descricao || ''} ${p.categoria || ''}`.toLowerCase();
+        const tags = [];
+        if (/(sorvete|milk\s?shake|ninho|leite|creme|nutella|chocolate|brownie|oreo|ovomaltine|trufado|sensa[çc][ãa]o|dois amores)/i.test(texto)) tags.push('Leite');
+        if (/(pa[çc]oca|amendoim)/i.test(texto)) tags.push('Amendoim');
+        if (/(nutella|avel[ãa]|castanha)/i.test(texto)) tags.push('Avelã');
+        if (/(oreo|ovomaltine|brownie|granola|biscoito|bolacha|trigo|waffle|casquinha)/i.test(texto)) tags.push('Glúten');
+        if (tags.length === 0) return '';
+        return `<div class="linha-alergenos">${tags.slice(0, 3).map(t => `<span class="badge-alergeno">Contém ${t}</span>`).join('')}</div>`;
+    };
+
     secoesParaRenderizar.forEach((secao) => {
         const catNome = secao.nome;
         const produtosDestaCategoria = secao.produtos;
         const catId = 'categoria-' + catNome.replace(/[^a-zA-Z0-9]/g, '');
         const conteudoId = 'conteudo-' + catId;
 
+        const isPrimeira = primeiraVisivel;
+        primeiraVisivel = false;
+        const displayInicial = isPrimeira ? 'block' : 'none';
+        const rotacaoSeta = isPrimeira ? 'transform: rotate(180deg);' : 'transform: rotate(0deg);';
+
         let produtosHtml = '';
 
-        produtosDestaCategoria.forEach(p => {
+        produtosDestaCategoria.forEach((p, idxProd) => {
+            const isEsgotado = Boolean(p._esgotadoHoje);
+
             // SELOS SEMÂNTICOS / TAGS
             let tagHtml = '';
-            if (p.tag && p.tag !== '') {
+            if (p.tag && p.tag !== '' && !isEsgotado) {
                 const nomesTags = { 'so_hoje': 'Só hoje', 'mais_pedido': 'Mais pedido', 'oferta': 'Oferta', 'novidade': 'Novidade', 'poucas_unidades': 'Poucas Unidades' };
                 tagHtml = `<div class="tag-flutuante tag-${p.tag}" style="top: -6px; left: -6px;">${nomesTags[p.tag] || p.tag}</div>`;
             }
 
             // TAG DE ESTOQUE DINÂMICA (GATILHO DE ESCASSEZ)
-            if (p.controlar_estoque && p.mostrar_estoque) {
+            if (!isEsgotado && p.controlar_estoque && p.mostrar_estoque) {
                 const qtdEstoque = Number(p.estoque) || 0;
                 let corFundo = qtdEstoque > 5 ? '#dcfce7' : '#fef3c7'; 
                 let corTexto = qtdEstoque > 5 ? '#15803d' : '#b45309'; 
@@ -368,11 +404,11 @@ function renderizarCardapio(lista) {
                 tagHtml += `<div style="position: absolute; bottom: 6px; left: 6px; right: 6px; background: ${corFundo}f2; backdrop-filter: blur(4px); color:${corTexto}; font-size: 0.65rem; font-weight: 800; padding: 3px 6px; border-radius: 8px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.12); z-index: 15;">📦 Restam ${qtdEstoque}</div>`;
             }
 
-            // PREÇO LIMPO (SEM R$ - SUPRESSÃO DA DOR DE PAGAR)
+            // PREÇO 2026: R$ discreto + tabular-nums (Lei 10.962/04 + clareza imediata)
             let valorNormal = Number(p.preco).toFixed(2).replace('.', ',');
             let precoHtml = `
                 <div style="display: flex; flex-direction: column; align-items: flex-start;">
-                    <strong style="font-size: 1.32rem; color: #0f172a; font-weight: 800; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.03em; line-height: 1;">${valorNormal}</strong>
+                    <strong class="preco-numerico" style="font-size: 1.28rem; color: #0f172a; font-weight: 800; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.02em; line-height: 1;"><span class="cifrao-discreto">R$</span>${valorNormal}</strong>
                 </div>
             `;
             
@@ -387,8 +423,8 @@ function renderizarCardapio(lista) {
                 
                 precoHtml = `
                     <div style="display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; gap: 2px;">
-                        <span style="text-decoration: line-through; color: #94a3b8; font-size: 0.85rem; font-weight: 600; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.02em;">${valorNormal}</span>
-                        <strong style="color: #10b981; font-size: 1.35rem; font-weight: 800; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.03em; line-height: 1;">${precoComDesconto.toFixed(2).replace('.', ',')}</strong>
+                        <span class="preco-numerico" style="text-decoration: line-through; color: #94a3b8; font-size: 0.82rem; font-weight: 600;">R$ ${valorNormal}</span>
+                        <strong class="preco-numerico" style="color: #059669; font-size: 1.32rem; font-weight: 800; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.02em; line-height: 1;"><span class="cifrao-discreto" style="color: #059669;">R$</span>${precoComDesconto.toFixed(2).replace('.', ',')}</strong>
                     </div>
                 `;
             }
@@ -397,19 +433,21 @@ function renderizarCardapio(lista) {
             let badgePontosGanhos = '';
             let badgeResgate = '';
             
-            if (p.pontos_ganhos > 0) {
+            if (p.pontos_ganhos > 0 && !isEsgotado) {
                 badgePontosGanhos = `<span style="background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; flex-shrink: 0;">+${p.pontos_ganhos} pts</span>`;
             }
-            if (p.pontos_resgate > 0) {
-                let txtResgate = p.resgate_dinheiro > 0 ? `${p.pontos_resgate} pts + ${Number(p.resgate_dinheiro).toFixed(2).replace('.', ',')}` : `${p.pontos_resgate} pts`;
+            if (p.pontos_resgate > 0 && !isEsgotado) {
+                let txtResgate = p.resgate_dinheiro > 0 ? `${p.pontos_resgate} pts + R$ ${Number(p.resgate_dinheiro).toFixed(2).replace('.', ',')}` : `${p.pontos_resgate} pts`;
                 badgeResgate = `<div style="margin-top: 8px;"><span style="background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; font-size: 0.7rem; font-weight: 700; padding: 3px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;">🎁 Troque por ${txtResgate}</span></div>`;
             }
 
-            // FOTO DO PRODUTO (LIMPA E QUADRADA NA ESQUERDA)
+            // FOTO DO PRODUTO (Sem lazy nos 3 primeiros cards da primeira dobra para LCP máximo)
+            const atributoCargaImg = (isPrimeira && idxProd < 3) ? 'fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
+            const altSeguro = String(p.nome || 'Produto Icesoft').replace(/"/g, '&quot;');
             const visualProduto = p.imagem_url 
                 ? `<div style="position: relative; width: 108px; height: 108px;">
                        ${tagHtml}
-                       <img src="${p.imagem_url}" loading="lazy" style="width: 108px; height: 108px; object-fit: cover; border-radius: 16px; display: block;">
+                       <img src="${p.imagem_url}" alt="${altSeguro}" width="108" height="108" ${atributoCargaImg} style="width: 108px; height: 108px; object-fit: cover; border-radius: 16px; display: block;">
                        <span style="display:none;"></span>
                    </div>`
                 : `<div style="position: relative; width: 108px; height: 108px;">
@@ -418,48 +456,44 @@ function renderizarCardapio(lista) {
                        <span style="display:none;"></span>
                    </div>`;
 
-            // DESCRIÇÃO SENSORIAL
+            // DESCRIÇÃO SENSORIAL (Limitada a 2 linhas curtas no mobile)
             const descricaoLimpa = p.descricao && p.descricao !== 'null' ? p.descricao : '';
             const htmlDescricao = descricaoLimpa 
-                ? `<p style="margin: 5px 0 0 0; color: #64748b; font-size: 0.82rem; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">${descricaoLimpa}</p>` 
+                ? `<p style="margin: 5px 0 0 0; color: #475569; font-size: 0.84rem; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${descricaoLimpa}</p>` 
                 : ``;
 
-            // CARD COMPLETO (FOTO À ESQUERDA + PREÇO E CTA NO RODAPÉ DIREITO)
+            const htmlAlergenos = obterHtmlAlergenos(p);
+            const acaoClique = isEsgotado ? '' : `onclick="verificarAdicao(${p.id})"`;
+            const classeCard = isEsgotado ? 'produto-card produto-esgotado' : 'produto-card';
+            const botaoCard = isEsgotado
+                ? `<span class="badge-esgotado-hoje">Esgotado hoje</span>`
+                : `<span style="background: var(--cor-primaria, #e91e63); color: white; font-size: 0.88rem; font-weight: 700; padding: 9px 18px; border-radius: 999px; box-shadow: 0 4px 12px rgba(233, 30, 99, 0.22); flex-shrink: 0;">+ Adicionar</span>`;
+
             produtosHtml += `
-            <div class="produto-card" onclick="verificarAdicao(${p.id})" style="display: flex; gap: 16px; background: #ffffff; margin-top: 14px; padding: 14px; border-radius: 20px; border: 1px solid #e2e8f0; cursor: pointer; align-items: stretch;">
-                
-                <!-- Coluna Esquerda: Apenas Foto + Tag -->
+            <div class="${classeCard}" ${acaoClique} style="display: flex; gap: 16px; background: #ffffff; margin-top: 14px; padding: 14px; border-radius: 20px; border: 1px solid #e2e8f0; cursor: pointer; align-items: stretch;">
                 <div style="flex-shrink: 0; display: flex; align-items: center;">
                     ${visualProduto}
                 </div>
                 
-                <!-- Coluna Direita: Título, Descrição e Barra de Conversão (Preço + CTA) -->
                 <div style="flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;">
-                    
                     <div>
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
                             <h3 style="margin: 0; color: #0f172a; font-size: 1.02rem; font-weight: 700; line-height: 1.28;">${p.nome}</h3>
                             ${badgePontosGanhos}
                         </div>
                         ${htmlDescricao}
+                        ${htmlAlergenos}
                         ${badgeResgate}
                     </div>
                     
-                    <!-- Rodapé do Card: Preço na esquerda e Botão Adicionar na direita -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: 12px; padding-top: 6px;">
                         ${precoHtml}
-                        <span style="background: var(--cor-primaria, #e91e63); color: white; font-size: 0.88rem; font-weight: 700; padding: 8px 18px; border-radius: 999px; box-shadow: 0 4px 12px rgba(233, 30, 99, 0.22); flex-shrink: 0;">+ Adicionar</span>
+                        ${botaoCard}
                     </div>
-
                 </div>
             </div>
             `;
         });
-
-        const isPrimeira = primeiraVisivel;
-        primeiraVisivel = false;
-        const displayInicial = isPrimeira ? 'block' : 'none';
-        const rotacaoSeta = isPrimeira ? 'transform: rotate(180deg);' : 'transform: rotate(0deg);';
 
         // Classe e selo de curiosidade com quantidade de itens em oferta
         const classePromoHeader = secao.isOfertasTopo
@@ -582,7 +616,7 @@ function contarUsoProdutoNoCarrinho(idProdutoAlvo, ignorarIndex = -1) {
 }
 
 function validarEstoqueParaAdicao(produto, qtdParaAdicionar, ignorarIndex = -1) {
-    if (!produto) return false;
+    if (!produto || produto._esgotadoHoje) return false;
 
     // 1. Verifica o estoque do próprio produto
     if (produto.controlar_estoque === true) {
@@ -1727,8 +1761,14 @@ function atualizarTotalCheckout() {
                         </div>
                     `;
                 }
+            } else if (nomeCidade === 'Quatis') {
+                avisoPromo.innerHTML = `
+                    <div style="background: #ecfdf5; border: 1px solid #10b981; padding: 10px; border-radius: 10px; margin-bottom: 10px; margin-top: -5px; text-align: center;">
+                        <span style="color: #047857; font-size: 0.85rem; font-weight: 800;">🎉 Entrega SEMPRE Grátis em Quatis!</span>
+                    </div>
+                `;
             } else {
-                avisoPromo.innerHTML = ''; // Esconde se for Quatis
+                avisoPromo.innerHTML = '';
             }
         }
 
@@ -2022,6 +2062,7 @@ async function processarEnvioWhatsApp() {
 async function abrirTelaRastreio() {
     document.getElementById('modal-rastreio').style.display = 'flex';
     document.body.style.overflow = 'hidden';
+    exibirConvitePWANoRastreio();
     
     try {
         // Puxa as vendas para achar o ID exato desse pedido recém-criado e contar a fidelidade
@@ -2166,6 +2207,10 @@ async function carregarConfiguracoesLoja() {
         }
         if (configs.horarios_loja && document.getElementById('modal-horarios-texto')) document.getElementById('modal-horarios-texto').innerText = configs.horarios_loja;
         if (configs.pagamentos_loja && document.getElementById('modal-pagamentos-texto')) document.getElementById('modal-pagamentos-texto').innerText = configs.pagamentos_loja;
+
+        if (configs.whatsapp_ajuda && String(configs.whatsapp_ajuda).trim() !== '') {
+            WHATSAPP_LOJA_AJUDA = String(configs.whatsapp_ajuda).replace(/\D/g, '');
+        }
 
         const status = configs.status_delivery || 'aberto';
         // 🐛 CORREÇÃO: ID correto que está no HTML
@@ -2324,10 +2369,43 @@ function renderizarUpsellCheckout() {
     const carrossel = document.getElementById('carrossel-upsell');
     if (!area || !carrossel) return;
 
-    const idsSeguros = idsUpsellGlobais.map(id => Number(id));
-    const produtosUpsell = produtosDaNuvem.filter(p => idsSeguros.includes(Number(p.id)) && p.ativo !== false);
+    const subtotal = carrinho.reduce((soma, item) => soma + Number(item.preco), 0);
+    const minPonto = Number(window.minimoParaGanharPontoGlobal) > 0 ? Number(window.minimoParaGanharPontoGlobal) : 30;
+    const idsNoCarrinho = new Set(carrinho.map(i => Number(i.produtoId)));
 
-    if (produtosUpsell.length === 0) {
+    // Calcula quanto falta para a próxima conquista (Meta 1: Selo -> Meta 2: Frete Grátis)
+    let faltaProximaMeta = 0;
+    let nomeProximaMeta = '';
+    if (subtotal < minPonto) {
+        faltaProximaMeta = minPonto - subtotal;
+        nomeProximaMeta = 'seu Selo Fidelidade';
+    } else if (subtotal < META_FRETE_GRATIS_SACOLA) {
+        faltaProximaMeta = META_FRETE_GRATIS_SACOLA - subtotal;
+        nomeProximaMeta = 'Entrega Grátis';
+    }
+
+    const idsSeguros = idsUpsellGlobais.map(id => Number(id));
+    const baseUpsell = produtosDaNuvem.filter(p =>
+        !p._esgotadoHoje &&
+        !idsNoCarrinho.has(Number(p.id)) &&
+        idsSeguros.includes(Number(p.id))
+    );
+
+    // Motor de Produto-Ponte: busca itens prontos (sem grupo obrigatório) próximos ao valor faltante
+    let produtosSugeridos = [...baseUpsell];
+    if (faltaProximaMeta > 0) {
+        const candidatosPonte = produtosDaNuvem.filter(p => {
+            if (p._esgotadoHoje || idsNoCarrinho.has(Number(p.id)) || p.is_combo) return false;
+            const temObrigatorio = (p.grupos_ids || []).some(gid => obterMinimoDoGrupoNoProduto(gid, p) > 0);
+            return !temObrigatorio && Number(p.preco) >= faltaProximaMeta && Number(p.preco) <= Math.max(faltaProximaMeta * 1.6, faltaProximaMeta + 12);
+        }).sort((a, b) => Math.abs(Number(a.preco) - (faltaProximaMeta * 1.2)) - Math.abs(Number(b.preco) - (faltaProximaMeta * 1.2)));
+
+        const pontesTop2 = candidatosPonte.slice(0, 2);
+        const idsPonte = new Set(pontesTop2.map(p => Number(p.id)));
+        produtosSugeridos = [...pontesTop2, ...baseUpsell.filter(p => !idsPonte.has(Number(p.id)))].slice(0, 5);
+    }
+
+    if (produtosSugeridos.length === 0) {
         area.style.display = 'none';
         return;
     }
@@ -2337,42 +2415,44 @@ function renderizarUpsellCheckout() {
     
     const tituloUpsell = area.querySelector('h4');
     if (tituloUpsell) {
-        tituloUpsell.innerText = descontoUpsellGlobal > 0 ? "🔥 Complete seu pedido com desconto!" : "🔥 Peça também e deixe seu pedido completo!";
+        if (faltaProximaMeta > 0) {
+            tituloUpsell.innerText = `🎯 Adicione em 1 toque e libere ${nomeProximaMeta}:`;
+        } else {
+            tituloUpsell.innerText = descontoUpsellGlobal > 0 ? "🔥 Complete seu pedido com desconto!" : "🔥 Peça também e deixe seu pedido completo!";
+        }
     }
 
-    produtosUpsell.forEach(p => {
+    produtosSugeridos.forEach(p => {
         const precoNormal = Number(p.preco);
-        const descontoReal = descontoUpsellGlobal > 0 ? descontoUpsellGlobal : 0;
-        const descontoReais = precoNormal * (descontoReal / 100);
-        const precoFinal = precoNormal - descontoReais;
-        const nomeLimpo = p.nome.replace(/'/g, "\\'"); 
+        const ehDoUpsellComDesconto = idsSeguros.includes(Number(p.id)) && descontoUpsellGlobal > 0;
+        const descontoReal = ehDoUpsellComDesconto ? descontoUpsellGlobal : 0;
+        const precoFinal = precoNormal - (precoNormal * (descontoReal / 100));
+        const nomeLimpo = p.nome.replace(/'/g, "\\'");
+        const fechaMeta = faltaProximaMeta > 0 && precoFinal >= faltaProximaMeta;
+
+        const badgePonte = fechaMeta
+            ? `<div style="background: #dcfce7; color: #15803d; font-size: 0.66rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; margin-bottom: 6px; display: inline-block;">✓ Libera ${nomeProximaMeta}</div>`
+            : '';
 
         const visualProduto = p.imagem_url 
-            ? `<img src="${p.imagem_url}" loading="lazy" style="width: 100%; height: 82px; object-fit: cover; border-radius: 12px; margin-bottom: 8px;">`
+            ? `<img src="${p.imagem_url}" alt="${p.nome.replace(/"/g, '&quot;')}" loading="lazy" width="120" height="82" style="width: 100%; height: 82px; object-fit: cover; border-radius: 12px; margin-bottom: 8px;">`
             : `<div style="font-size: 2.4rem; text-align: center; margin-bottom: 8px; height: 82px; display: flex; align-items: center; justify-content: center; background:#f8fafc; border-radius: 12px;">${p.emoji || '🍦'}</div>`;
 
-        let htmlPreco = '';
-        if (descontoReal > 0) {
-            htmlPreco = `
-                <div style="margin: 4px 0;">
-                    <div style="text-decoration: line-through; color: #94a3b8; font-size: 0.72rem; font-weight: 600;">${precoNormal.toFixed(2).replace('.', ',')}</div>
-                    <div style="font-weight: 800; color: #10b981; font-size: 1.05rem;">${precoFinal.toFixed(2).replace('.', ',')}</div>
-                </div>
-            `;
-        } else {
-            htmlPreco = `
-                <div style="margin: 4px 0;">
-                    <div style="font-weight: 800; color: #0f172a; font-size: 1.05rem;">${precoNormal.toFixed(2).replace('.', ',')}</div>
-                </div>
-            `;
-        }
+        let htmlPreco = descontoReal > 0
+            ? `<div style="margin: 4px 0;"><div class="preco-numerico" style="text-decoration: line-through; color: #94a3b8; font-size: 0.74rem; font-weight: 600;">R$ ${precoNormal.toFixed(2).replace('.', ',')}</div><div class="preco-numerico" style="font-weight: 800; color: #059669; font-size: 1.05rem;"><span class="cifrao-discreto" style="color:#059669;">R$</span>${precoFinal.toFixed(2).replace('.', ',')}</div></div>`
+            : `<div style="margin: 4px 0;"><div class="preco-numerico" style="font-weight: 800; color: #0f172a; font-size: 1.05rem;"><span class="cifrao-discreto">R$</span>${precoNormal.toFixed(2).replace('.', ',')}</div></div>`;
 
         carrossel.innerHTML += `
-            <div style="flex: 0 0 142px; background: white; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: center; border: 1px solid #fecdd3; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);">
-                ${visualProduto}
-                <h5 style="margin: 0 0 4px 0; font-size: 0.82rem; font-weight: 700; color: #0f172a; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${p.nome}</h5>
-                ${htmlPreco}
-                <button onclick="adicionarOfertaAoCarrinho('${nomeLimpo}', ${precoFinal}, ${p.id})" style="margin-top: 6px; background: var(--cor-primaria, #e91e63); color: white; border: none; padding: 8px 10px; min-height: 36px; border-radius: 999px; font-weight: 700; cursor: pointer; font-size: 0.78rem; box-shadow: 0 2px 8px rgba(233, 30, 99, 0.2);">+ Adicionar</button>
+            <div style="flex: 0 0 150px; background: white; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: center; border: 1.5px solid ${fechaMeta ? '#86efac' : '#fecdd3'}; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);">
+                <div>
+                    ${badgePonte}
+                    ${visualProduto}
+                    <h5 style="margin: 0 0 4px 0; font-size: 0.84rem; font-weight: 700; color: #0f172a; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${p.nome}</h5>
+                </div>
+                <div>
+                    ${htmlPreco}
+                    <button type="button" onclick="adicionarOfertaAoCarrinho('${nomeLimpo}', ${precoFinal}, ${p.id})" style="margin-top: 6px; width: 100%; background: var(--cor-primaria, #e91e63); color: white; border: none; padding: 8px 10px; min-height: 44px; border-radius: 999px; font-weight: 700; cursor: pointer; font-size: 0.82rem; box-shadow: 0 2px 8px rgba(233, 30, 99, 0.2);">+ Adicionar</button>
+                </div>
             </div>
         `;
     });
@@ -2436,33 +2516,19 @@ async function verificarStatusLoja() {
 }
 
 // ==========================================
-// 📸 SENSOR DE NAVEGADOR DO INSTAGRAM
+// 📸 SENSOR DE NAVEGADOR EMBUTIDO (INSTAGRAM, FACEBOOK E TIKTOK)
 // ==========================================
 function verificarNavegadorInstagram() {
-    // Lê a "identidade" do navegador que o cliente está usando
-    const identidadeNavegador = navigator.userAgent || navigator.vendor || window.opera;
-    
-    // Se a palavra 'Instagram' estiver na identidade, ligamos o banner
-    if (identidadeNavegador.indexOf('Instagram') > -1) {
+    const ua = navigator.userAgent || navigator.vendor || window.opera || '';
+    if (/Instagram|FBAN|FBAV|Bytedance|TikTok|musical_ly/i.test(ua)) {
         const bannerInsta = document.getElementById('banner-instagram');
         if (bannerInsta) bannerInsta.style.display = 'block';
     }
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-    verificarNavegadorInstagram(); // 👈 NOVO: Dispara o sensor assim que a tela abre
-    await carregarConfiguracoesLoja(); 
-    await carregarTudo(); 
-    verificarStatusLoja(); 
-    setTimeout(() => {
-        const telaLoading = document.getElementById('tela-carregamento');
-        if (telaLoading) {
-            telaLoading.style.opacity = '0'; 
-            setTimeout(() => telaLoading.style.display = 'none', 400); 
-        }
-    }, 500); 
-
-    setInterval(verificarStatusLoja, 30000);
+    verificarNavegadorInstagram();
+    await Promise.all([carregarConfiguracoesLoja(), carregarTudo()]);
 });
 
 // ==========================================
@@ -2951,7 +3017,18 @@ function renderizarListaCarrinhoCliente() {
     }
 }
 
-// ⭐ MOTOR DE GRADIENTE DE META: BARRA DO SELO FIDELIDADE NA SACOLA
+// Helper para detectar a cidade atual do cliente (Checkout ou último pedido salvo)
+function obterCidadeClienteAtual() {
+    const sel = document.getElementById('cliente-cidade');
+    if (sel && sel.value) return sel.value;
+    try {
+        const salvo = JSON.parse(localStorage.getItem('icesoft_dados_entrega_local') || '{}');
+        if (salvo && salvo.cidade) return salvo.cidade;
+    } catch (e) {}
+    return '';
+}
+
+// ⭐ BARRA INTELIGENTE NA SACOLA (QUATIS = SEMPRE GRÁTIS | PORTO REAL = DUPLA META R$ 30 -> R$ 45)
 function renderizarProgressoFidelidadeSacola(subtotal) {
     const areaUpsell = document.getElementById('area-upsell-checkout');
     const listaItens = document.getElementById('lista-itens-carrinho-cliente');
@@ -2962,65 +3039,92 @@ function renderizarProgressoFidelidadeSacola(subtotal) {
     if (!boxFidelidade) {
         boxFidelidade = document.createElement('div');
         boxFidelidade.id = 'barra-fidelidade-sacola';
-        if (areaUpsell) {
-            containerPai.insertBefore(boxFidelidade, areaUpsell);
-        } else {
-            containerPai.appendChild(boxFidelidade);
-        }
+        if (areaUpsell) containerPai.insertBefore(boxFidelidade, areaUpsell);
+        else containerPai.appendChild(boxFidelidade);
     }
 
-    // Puxa as regras configuradas na Gestão (ou usa o padrão de R$ 30 / 5 selos / R$ 15 OFF)
     const minPonto = Number(window.minimoParaGanharPontoGlobal) > 0 ? Number(window.minimoParaGanharPontoGlobal) : 30;
-    const metaPontos = Number(window.metaFidelidadeGlobal) > 0 ? Number(window.metaFidelidadeGlobal) : 5;
-    const valorPremio = Number(valorPremioFidelidadeGlobal) > 0 ? Number(valorPremioFidelidadeGlobal) : 15;
-    const isPorcentagem = (tipoFidelidadeGlobal === 'Desconto em %' || tipoFidelidadeGlobal === 'porcentagem' || tipoFidelidadeGlobal === '%');
-    const textoPremio = isPorcentagem ? `${valorPremio}% OFF` : `R$ ${valorPremio.toFixed(2).replace('.', ',')} OFF`;
+    const metaFretePR = 45.00;
+    const cidadeAtual = obterCidadeClienteAtual();
+    const ehQuatis = cidadeAtual.toLowerCase() === 'quatis';
+    const ehPortoReal = cidadeAtual.toLowerCase() === 'porto real';
 
-    const falta = minPonto - subtotal;
-    let porcentagem = (subtotal / minPonto) * 100;
-    if (porcentagem > 100) porcentagem = 100;
-    if (porcentagem < 6 && subtotal > 0) porcentagem = 6;
+    // MODO QUATIS: Entrega já é sempre grátis -> foco 100% no Selo Fidelidade (R$ 30)
+    if (ehQuatis) {
+        const falta = Math.max(0, minPonto - subtotal);
+        const pct = Math.min(100, Math.max(subtotal > 0 ? 6 : 0, (subtotal / minPonto) * 100));
+        const bateu = falta <= 0;
 
-    if (falta > 0) {
-        // ESTADO 1: AINDA FALTA VALOR (Gatilho de Gradiente de Meta + Aversão à Perda)
-        const faltaFormatado = falta.toFixed(2).replace('.', ',');
-        boxFidelidade.style.cssText = "background: linear-gradient(135deg, #fffbeb, #fef3c7); border: 1px solid #fde68a; border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.08); transition: all 0.3s ease;";
+        boxFidelidade.style.cssText = bateu
+            ? "background: linear-gradient(135deg, #ecfdf5, #d1fae5); border: 1px solid #6ee7b7; border-radius: 16px; padding: 13px 14px; margin-bottom: 14px;"
+            : "background: linear-gradient(135deg, #fffbeb, #fef3c7); border: 1px solid #fde68a; border-radius: 16px; padding: 13px 14px; margin-bottom: 14px;";
+
         boxFidelidade.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px;">
-                <span style="font-size: 0.84rem; font-weight: 800; color: #92400e; display: flex; align-items: center; gap: 5px;">
-                    ⭐ Selo Fidelidade <span style="font-weight: 600; font-size: 0.75rem; color: #b45309;">(Prêmio: ${textoPremio})</span>
-                </span>
-                <span style="background: #f59e0b; color: white; font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; flex-shrink: 0;">
-                    Falta ${faltaFormatado}
-                </span>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px;">
+                <span style="font-size: 0.84rem; font-weight: 800; color: #0f172a;">${bateu ? '🎉 +1 Selo Fidelidade Garantido!' : '⭐ Meta: +1 Selo Fidelidade'}</span>
+                <span style="background: ${bateu ? '#10b981' : '#f59e0b'}; color: white; font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;">${bateu ? 'Liberado ✓' : 'Faltam R$ ' + falta.toFixed(2).replace('.', ',')}</span>
             </div>
-            <div style="background: rgba(255, 255, 255, 0.85); border-radius: 999px; height: 9px; width: 100%; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);">
-                <div style="background: linear-gradient(90deg, #f59e0b, #ea580c); width: ${porcentagem}%; height: 100%; border-radius: 999px; transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);"></div>
+            <div style="background: rgba(255,255,255,0.9); border-radius: 999px; height: 9px; width: 100%; overflow: hidden;">
+                <div style="background: ${bateu ? '#10b981' : 'linear-gradient(90deg, #f59e0b, #ea580c)'}; width: ${pct}%; height: 100%; border-radius: 999px; transition: width 0.35s ease;"></div>
             </div>
-            <p style="margin: 8px 0 0 0; font-size: 0.79rem; color: #78350f; line-height: 1.35; text-align: center;">
-                Adicione mais <strong>${faltaFormatado}</strong> ao pedido para ganhar <strong>+1 selo</strong> na sua cartela! 👇
+            <p style="margin: 8px 0 0 0; font-size: 0.79rem; color: #334155; line-height: 1.38; text-align: center;">
+                ${bateu
+                    ? '🛵 <strong>Entrega Grátis em Quatis</strong> + <strong>+1 Selo</strong> garantidos neste pedido!'
+                    : `Faltam só <strong>R$ ${falta.toFixed(2).replace('.', ',')}</strong> para carimbar seu selo! <br><span style="color:#047857; font-weight:700;">🛵 Sua entrega em Quatis já é GRÁTIS!</span>`}
             </p>
         `;
-    } else {
-        // ESTADO 2: META ATINGIDA! (Recompensa Dopaminérgica + Efeito de Dotação)
-        boxFidelidade.style.cssText = "background: linear-gradient(135deg, #ecfdf5, #d1fae5); border: 1px solid #a7f3d0; border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.1); transition: all 0.3s ease;";
-        boxFidelidade.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px;">
-                <span style="font-size: 0.85rem; font-weight: 800; color: #065f46; display: flex; align-items: center; gap: 5px;">
-                    🎉 +1 Selo Fidelidade Garantido!
-                </span>
-                <span style="background: #10b981; color: white; font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; flex-shrink: 0;">
-                    Liberado ✓
-                </span>
-            </div>
-            <div style="background: rgba(255, 255, 255, 0.85); border-radius: 999px; height: 9px; width: 100%; overflow: hidden;">
-                <div style="background: #10b981; width: 100%; height: 100%; border-radius: 999px; transition: width 0.4s ease;"></div>
-            </div>
-            <p style="margin: 8px 0 0 0; font-size: 0.79rem; color: #047857; line-height: 1.35; text-align: center;">
-                Pedido qualificado! Ao finalizar, você soma <strong>+1 selo</strong> rumo ao seu prêmio de <strong>${textoPremio}</strong> (a cada ${metaPontos} selos).
-            </p>
-        `;
+        if (typeof renderizarUpsellCheckout === 'function') renderizarUpsellCheckout();
+        return;
     }
+
+    // MODO PORTO REAL OU VISITANTE NOVO: Barra Dupla transparente (Selo R$ 30 -> Frete Grátis Porto Real R$ 45)
+    const pctBarra = Math.min(100, Math.max(subtotal > 0 ? 6 : 0, (subtotal / metaFretePR) * 100));
+    const marcaMeta1 = Math.round((minPonto / metaFretePR) * 100);
+    const notaQuatis = ehPortoReal ? '' : '<br><span style="color:#047857; font-weight:700;">🛵 Mora em Quatis? Sua entrega é SEMPRE GRÁTIS!</span>';
+
+    let titulo = '', pill = '', msg = '', estiloBox = '', corBarra = '';
+
+    if (subtotal < minPonto) {
+        const falta = (minPonto - subtotal).toFixed(2).replace('.', ',');
+        titulo = '⭐ Meta 1: Selo Fidelidade';
+        pill = `Faltam R$ ${falta}`;
+        msg = `Faltam só <strong>R$ ${falta}</strong> para ganhar <strong>+1 Selo</strong> (em Porto Real, acima de R$ 45 o frete é grátis).${notaQuatis}`;
+        estiloBox = "background: linear-gradient(135deg, #fffbeb, #fef3c7); border: 1px solid #fde68a; border-radius: 16px; padding: 13px 14px; margin-bottom: 14px;";
+        corBarra = 'linear-gradient(90deg, #f59e0b, #ea580c)';
+    } else if (subtotal < metaFretePR) {
+        const faltaFrete = (metaFretePR - subtotal).toFixed(2).replace('.', ',');
+        titulo = '✓ +1 Selo garantido! Meta 2: Frete Grátis (Porto Real)';
+        pill = `Faltam R$ ${faltaFrete}`;
+        msg = `Faltam só <strong>R$ ${faltaFrete}</strong> para liberar <strong>Entrega Grátis em Porto Real</strong>!${notaQuatis}`;
+        estiloBox = "background: linear-gradient(135deg, #f0fdf4, #ecfeff); border: 1px solid #99f6e4; border-radius: 16px; padding: 13px 14px; margin-bottom: 14px;";
+        corBarra = 'linear-gradient(90deg, #10b981, #06b6d4)';
+    } else {
+        titulo = '🎉 Selo + Entrega Grátis liberados!';
+        pill = '2/2 Conquistas ✓';
+        msg = 'Parabéns! Seu pedido garantiu <strong>+1 Selo Fidelidade</strong> e <strong>Entrega Grátis</strong> em Quatis e Porto Real.';
+        estiloBox = "background: linear-gradient(135deg, #ecfdf5, #d1fae5); border: 1px solid #6ee7b7; border-radius: 16px; padding: 13px 14px; margin-bottom: 14px;";
+        corBarra = '#10b981';
+    }
+
+    boxFidelidade.style.cssText = estiloBox;
+    boxFidelidade.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px;">
+            <span style="font-size: 0.83rem; font-weight: 800; color: #0f172a;">${titulo}</span>
+            <span style="background: #0f172a; color: white; font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; flex-shrink: 0;">${pill}</span>
+        </div>
+        <div style="position: relative; background: rgba(255,255,255,0.9); border-radius: 999px; height: 10px; width: 100%; overflow: visible;">
+            <div style="background: ${corBarra}; width: ${pctBarra}%; height: 100%; border-radius: 999px; transition: width 0.35s ease;"></div>
+            <div style="position: absolute; top: -3px; left: ${marcaMeta1}%; width: 16px; height: 16px; border-radius: 50%; background: ${subtotal >= minPonto ? '#10b981' : '#f59e0b'}; border: 2px solid #fff; transform: translateX(-50%); box-shadow: 0 1px 4px rgba(0,0,0,0.2);"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 0.7rem; font-weight: 700; color: #475569; margin-top: 6px;">
+            <span>R$ 0</span>
+            <span>⭐ R$ ${minPonto.toFixed(0)} Selo</span>
+            <span>🛵 R$ 45 Grátis (PR)</span>
+        </div>
+        <p style="margin: 8px 0 0 0; font-size: 0.79rem; color: #334155; line-height: 1.38; text-align: center;">${msg}</p>
+    `;
+
+    if (typeof renderizarUpsellCheckout === 'function') renderizarUpsellCheckout();
 }
 
 function removerItemCarrinhoCliente(index) {
@@ -3128,12 +3232,14 @@ function bloquearLoja(mensagem) {
     isLojaAbertaGlobal = false;
     mensagemFechadaGlobal = mensagem;
 
-    // Muda o textinho debaixo do nome da loja para a bolinha vermelha com a frase dinâmica
     const indicador = document.getElementById('indicador-status-loja');
     if (indicador) {
         indicador.innerHTML = `🔴 ${mensagem}`;
-        indicador.style.color = '#f44336';
+        indicador.style.color = '#b91c1c';
+        indicador.style.background = '#fee2e2';
     }
+    const indicadorTempo = document.getElementById('indicador-tempo-entrega');
+    if (indicadorTempo) indicadorTempo.style.display = 'none';
 }
 
 function liberarLoja() {
@@ -3983,20 +4089,157 @@ if ('serviceWorker' in navigator) {
     }).catch(err => console.log("⚠️ Erro no motor do App:", err));
 }
 
-// 2. Escuta quando o celular liberar a instalação
+// 2. Guarda a permissão do PWA para oferecer apenas após o pedido confirmado (sem interromper a compra)
 window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault(); // Impede a barra padrão chata do Android
-    eventoInstalacaoPWA = e; // Guarda a permissão na manga
-    
-    // Espera 4 segundos para não ser agressivo assim que o cliente abre o menu
-    setTimeout(() => {
-        const banner = document.getElementById('pwa-install-banner');
-        if (banner) {
-            banner.style.display = 'flex';
-            banner.style.animation = 'subirTela 0.4s ease-out'; // Aproveita sua animação já existente
-        }
-    }, 4000);
+    e.preventDefault();
+    eventoInstalacaoPWA = e;
 });
+
+function exibirConvitePWANoRastreio() {
+    const card = document.getElementById('card-instalar-pwa-rastreio');
+    const btn = document.getElementById('btn-instalar-pwa-rastreio');
+    const txt = document.getElementById('texto-pwa-rastreio');
+    if (!card) return;
+
+    const jaInstalado = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (jaInstalado) { card.style.display = 'none'; return; }
+
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    if (eventoInstalacaoPWA) {
+        card.style.display = 'block';
+        if (btn) btn.style.display = 'block';
+    } else if (isIOS) {
+        card.style.display = 'block';
+        if (txt) txt.innerHTML = 'No Safari, toque em <strong>Compartilhar (⬆️)</strong> e escolha <strong>"Adicionar à Tela de Início"</strong> para pedir em 1 toque!';
+        if (btn) btn.style.display = 'none';
+    }
+}
+
+// ==========================================
+// 💬 AJUDA CONSISTENTE NO WHATSAPP (WCAG 3.2.6)
+// ==========================================
+function abrirAjudaWhatsApp(contexto = 'Preciso de ajuda com meu pedido') {
+    const num = String(WHATSAPP_LOJA_AJUDA || '').replace(/\D/g, '');
+    const msg = encodeURIComponent(`Olá, Icesoft! ${contexto}`);
+    window.open(`https://wa.me/${num}?text=${msg}`, '_blank');
+}
+
+// ==========================================
+// 📍 CHECKOUT 2026: GPS + VIACEP + COMPLEMENTO EXPANSÍVEL
+// ==========================================
+function toggleCampoComplemento() {
+    const wrap = document.getElementById('wrap-complemento');
+    const btn = document.getElementById('btn-mostrar-complemento');
+    if (wrap) wrap.style.display = 'block';
+    if (btn) btn.style.display = 'none';
+    document.getElementById('cliente-complemento')?.focus();
+}
+
+function normalizarTextoEnd(txt) {
+    return String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+function mostrarStatusLocalizacao(msg, tipo = 'info') {
+    const el = document.getElementById('status-localizacao');
+    if (!el) return;
+    const cores = {
+        info: { bg: '#eff6ff', fg: '#1d4ed8' },
+        ok: { bg: '#ecfdf5', fg: '#047857' },
+        erro: { bg: '#fef2f2', fg: '#b91c1c' }
+    };
+    const c = cores[tipo] || cores.info;
+    el.style.display = 'block';
+    el.style.background = c.bg;
+    el.style.color = c.fg;
+    el.innerText = msg;
+}
+
+function aplicarEnderecoAutomatico({ rua, bairro, cidade }) {
+    if (rua) {
+        const elRua = document.getElementById('cliente-rua');
+        if (elRua) elRua.value = rua;
+    }
+
+    const selectCidade = document.getElementById('cliente-cidade');
+    if (selectCidade && cidade) {
+        const cidadeNorm = normalizarTextoEnd(cidade);
+        const optCidade = Array.from(selectCidade.options).find(o => o.value && (normalizarTextoEnd(o.value) === cidadeNorm || cidadeNorm.includes(normalizarTextoEnd(o.value))));
+        if (optCidade) {
+            selectCidade.value = optCidade.value;
+            renderizarBairros(optCidade.value);
+        }
+    }
+
+    const selectBairro = document.getElementById('cliente-bairro');
+    if (selectBairro && !selectBairro.disabled && bairro) {
+        const bairroNorm = normalizarTextoEnd(bairro);
+        const optBairro = Array.from(selectBairro.options).find(o => o.value && (normalizarTextoEnd(o.value) === bairroNorm || normalizarTextoEnd(o.value).includes(bairroNorm) || bairroNorm.includes(normalizarTextoEnd(o.value))));
+        if (optBairro) {
+            selectBairro.value = optBairro.value;
+        }
+    }
+
+    atualizarTotalCheckout();
+}
+
+function aoDigitarCep(input) {
+    let v = input.value.replace(/\D/g, '').slice(0, 8);
+    input.value = v.length > 5 ? `${v.slice(0, 5)}-${v.slice(5)}` : v;
+    if (v.length === 8) buscarCepViaCEP(v);
+}
+
+async function buscarCepViaCEP(cepValor) {
+    const cep = String(cepValor || '').replace(/\D/g, '');
+    if (cep.length !== 8) {
+        mostrarStatusLocalizacao('Digite um CEP com 8 números (ex: 27410-000).', 'erro');
+        return;
+    }
+    mostrarStatusLocalizacao('⏳ Buscando endereço pelo CEP...', 'info');
+    try {
+        const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+        const data = await res.json();
+        if (data.erro) {
+            mostrarStatusLocalizacao('CEP não encontrado. Preencha os campos abaixo manualmente.', 'erro');
+            return;
+        }
+        aplicarEnderecoAutomatico({ rua: data.logradouro, bairro: data.bairro, cidade: data.localidade });
+        mostrarStatusLocalizacao('✅ Endereço encontrado! Confira o bairro e informe apenas o número.', 'ok');
+        document.getElementById('cliente-numero')?.focus();
+    } catch (e) {
+        mostrarStatusLocalizacao('Não foi possível consultar o CEP agora. Preencha manualmente.', 'erro');
+    }
+}
+
+function usarLocalizacaoGPS() {
+    if (!navigator.geolocation) {
+        mostrarStatusLocalizacao('Seu navegador não suporta GPS. Use o campo de CEP abaixo.', 'erro');
+        return;
+    }
+    mostrarStatusLocalizacao('📡 Obtendo sua localização...', 'info');
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+        try {
+            const { latitude, longitude } = pos.coords;
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=pt-BR`);
+            const data = await res.json();
+            const addr = data.address || {};
+            const rua = addr.road || addr.pedestrian || '';
+            const bairro = addr.suburb || addr.neighbourhood || addr.quarter || '';
+            const cidade = addr.city || addr.town || addr.municipality || '';
+            const cep = (addr.postcode || '').replace(/\D/g, '');
+            if (cep.length === 8) {
+                const elCep = document.getElementById('cliente-cep');
+                if (elCep) elCep.value = `${cep.slice(0, 5)}-${cep.slice(5)}`;
+            }
+            aplicarEnderecoAutomatico({ rua, bairro, cidade });
+            mostrarStatusLocalizacao('✅ Localização preenchida! Confira seu bairro e informe o número.', 'ok');
+            document.getElementById('cliente-numero')?.focus();
+        } catch (e) {
+            mostrarStatusLocalizacao('Não conseguimos ler o endereço do GPS. Digite seu CEP abaixo.', 'erro');
+        }
+    }, () => {
+        mostrarStatusLocalizacao('Permissão de localização negada. Digite seu CEP abaixo.', 'erro');
+    }, { enableHighAccuracy: true, timeout: 8000 });
+}
 
 // 3. Ação do botão Instalar
 window.instalarPWA = function() {
@@ -4330,7 +4573,10 @@ async function atualizarInterfaceLogin(cliente) {
             let premiosDisponiveis = premiosGanhos - premiosUsados;
             if (premiosDisponiveis < 0) premiosDisponiveis = 0;
 
-            const porcentagemAtual = (pontosNaCartela / metaPontos) * 100;
+            // Efeito do Progresso Dotado: cartela de 6 selos com o 1º selo de boas-vindas já carimbado!
+            const metaExibicao = metaPontos + 1;
+            const selosExibidos = pontosNaCartela + 1;
+            const porcentagemAtual = (selosExibidos / metaExibicao) * 100;
             const pontosProdutosTotais = Number(cliente.pontos_acumulados) || 0;
 
             let tipoTexto = (tipoFidelidadeGlobal === 'Desconto em %' || tipoFidelidadeGlobal === 'porcentagem' || tipoFidelidadeGlobal === '%') ? 'porcentagem' : 'fixo';
@@ -4347,13 +4593,14 @@ async function atualizarInterfaceLogin(cliente) {
                 `;
             }
 
-            // Desenha as bolinhas (selos) da Cartela Fidelidade para ficar super visual
+            // Desenha as bolinhas (selos) da Cartela Fidelidade (1º selo presente de boas-vindas)
             let bolinhasHtml = '';
-            for (let i = 1; i <= metaPontos; i++) {
-                const conquistado = i <= pontosNaCartela;
+            for (let i = 1; i <= metaExibicao; i++) {
+                const ehPresente = (i === 1);
+                const conquistado = i <= selosExibidos;
                 bolinhasHtml += `
-                    <div style="width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem; ${conquistado ? 'background: #4CAF50; color: white; box-shadow: 0 3px 8px rgba(76,175,80,0.3);' : 'background: #f4f7f6; color: #bbb; border: 2px dashed #ccc;'}">
-                        ${conquistado ? '✓' : i}
+                    <div title="${ehPresente ? '1º selo presente de boas-vindas!' : 'Selo ' + i}" style="width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem; ${ehPresente ? 'background: linear-gradient(135deg, #f59e0b, #ea580c); color: white; box-shadow: 0 3px 8px rgba(245,158,11,0.35);' : (conquistado ? 'background: #10b981; color: white; box-shadow: 0 3px 8px rgba(16,185,129,0.3);' : 'background: #f4f7f6; color: #94a3b8; border: 2px dashed #cbd5e1;')}">
+                        ${ehPresente ? '🎁' : (conquistado ? '✓' : i)}
                     </div>
                 `;
             }
@@ -4377,7 +4624,7 @@ async function atualizarInterfaceLogin(cliente) {
                             <span style="font-size: 0.8rem; color: #f57f17; font-weight: 700;">Prêmio: ${textoPremios}</span>
                         </div>
                         <span style="background: #fff3e0; color: #e65100; border: 1px solid #ffe082; padding: 4px 10px; border-radius: 20px; font-size: 0.85rem; font-weight: 800;">
-                            ${pontosNaCartela} / ${metaPontos} selos
+                            ${selosExibidos} / ${metaExibicao} selos
                         </span>
                     </div>
 
@@ -5661,4 +5908,65 @@ if (campoNomeRec) {
     campoNomeRec.addEventListener('change', () => {
         if (carrinho.length > 0) sincronizarCarrinhoNuvem();
     });
+}
+
+// ==========================================
+// 🌦️ VITRINE SENSÍVEL AO CLIMA (QUATIS / PORTO REAL)
+// ==========================================
+async function carregarVitrineClima() {
+    try {
+        const res = await fetch(`${API_URL}/clima`);
+        const clima = await res.json();
+        if (!clima || clima.perfil === 'normal' || clima.temperatura === null) return;
+
+        const container = document.getElementById('lista-produtos');
+        if (!container || document.getElementById('box-vitrine-clima')) return;
+
+        const ehCalor = clima.perfil === 'calor';
+        const regexAlvo = ehCalor
+            ? /(maracuj[aá]|vitamina|morango|a[çc]a[ií]|milk\s?shake|sorvete)/i
+            : /(brownie|nutella|ovomaltine|trufado|chocolate|ninho|dois amores)/i;
+
+        const sugestoes = produtosDaNuvem
+            .filter(p => !p._esgotadoHoje && regexAlvo.test(`${p.nome} ${p.descricao || ''}`))
+            .slice(0, 3);
+
+        if (sugestoes.length === 0) return;
+
+        const titulo = ehCalor
+            ? `☀️ ${clima.temperatura}°C hoje — Refresque seu dia!`
+            : `${clima.chovendo ? '🌧️' : '❄️'} ${clima.temperatura}°C — Combina com um doce cremoso!`;
+
+        const corBox = ehCalor
+            ? 'background: linear-gradient(135deg, #ecfeff, #f0f9ff); border: 1.5px solid #a5f3fc;'
+            : 'background: linear-gradient(135deg, #fff7ed, #fef3c7); border: 1.5px solid #fde68a;';
+
+        const cardsHtml = sugestoes.map(p => {
+            const img = p.imagem_url
+                ? `<img src="${p.imagem_url}" alt="${p.nome.replace(/"/g, '&quot;')}" loading="lazy" width="110" height="76" style="width:100%; height:76px; object-fit:cover; border-radius:12px; margin-bottom:6px;">`
+                : `<div style="height:76px; display:flex; align-items:center; justify-content:center; font-size:2rem; background:#fff; border-radius:12px; margin-bottom:6px;">${p.emoji || '🍦'}</div>`;
+            return `
+                <div onclick="verificarAdicao(${p.id})" style="flex: 0 0 138px; background: #fff; border-radius: 14px; padding: 8px; border: 1px solid #e2e8f0; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between;">
+                    ${img}
+                    <strong style="font-size: 0.78rem; color: #0f172a; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${p.nome}</strong>
+                    <div class="preco-numerico" style="margin-top: 6px; font-weight: 800; color: var(--cor-primaria); font-size: 0.88rem;"><span class="cifrao-discreto">R$</span>${Number(p.preco).toFixed(2).replace('.', ',')}</div>
+                </div>
+            `;
+        }).join('');
+
+        const box = document.createElement('div');
+        box.id = 'box-vitrine-clima';
+        box.style.cssText = `${corBox} border-radius: 20px; padding: 14px; margin-bottom: 18px;`;
+        box.innerHTML = `
+            <div style="font-weight: 800; font-size: 0.92rem; color: #0f172a; margin-bottom: 10px;">${titulo}</div>
+            <div class="carrossel" style="padding-bottom: 4px; gap: 10px;">${cardsHtml}</div>
+        `;
+
+        const pecaDeNovo = document.getElementById('box-peca-de-novo');
+        if (pecaDeNovo && pecaDeNovo.nextSibling) {
+            container.insertBefore(box, pecaDeNovo.nextSibling);
+        } else {
+            container.insertBefore(box, container.firstChild);
+        }
+    } catch (e) {}
 }

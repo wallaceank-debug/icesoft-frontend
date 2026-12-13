@@ -714,3 +714,194 @@ p, h1, h2, h3, h4, h5, span, div {
     from { transform: translateX(100%); opacity: 0; }
     to { transform: translateX(0); opacity: 1; }
 }
+
+/* =========================================================
+   ATUALIZAÇÃO 2026/2027: WCAG 2.2, PERFORMANCE E ERGONOMIA
+========================================================= */
+html {
+    scroll-padding-top: 120px;
+    scroll-padding-bottom: 160px;
+}
+
+/* Impede o zoom automático forçado no iOS Safari */
+input, select, textarea {
+    font-size: 16px !important;
+}
+
+/* Respeita a barra inferior do iPhone/Android (safe-area) */
+.bottom-nav {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* Preços em tabular-nums com R$ discreto (Lei 10.962/04 + UX 2026) */
+.preco-numerico {
+    font-variant-numeric: tabular-nums;
+}
+
+.cifrao-discreto {
+    font-size: 0.72em;
+    font-weight: 600;
+    color: #64748b;
+    margin-right: 2px;
+}
+
+/* Rótulos claros de formulário (Obrigatório / Opcional) */
+.campo-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #334155;
+    margin: 0 0 5px 2px;
+}
+
+.tag-obrig {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #b91c1c;
+    background: #fee2e2;
+    padding: 2px 7px;
+    border-radius: 999px;
+}
+
+.tag-opc {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #475569;
+    background: #f1f5f9;
+    padding: 2px 7px;
+    border-radius: 999px;
+}
+
+/* Botão fechar (X) visível no topo da Bottom Sheet (WCAG 2.5.7 + 48x48px) */
+.btn-fechar-modal-flutuante {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    background: rgba(255, 255, 255, 0.94);
+    color: #0f172a;
+    font-size: 1.7rem;
+    font-weight: 700;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 30;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+}
+
+/* Produtos Esgotados Hoje (Transparência sem frustração) */
+.produto-esgotado {
+    opacity: 0.58 !important;
+    filter: grayscale(0.75);
+    cursor: not-allowed !important;
+    pointer-events: none;
+}
+
+.badge-esgotado-hoje {
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 7px 12px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+/* Selos discretos de alergênicos */
+.linha-alergenos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+.badge-alergeno {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #475569;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    padding: 2px 7px;
+    border-radius: 6px;
+}
+
+/* Skeleton Screen (Geometria idêntica aos cards reais -> CLS ~ 0) */
+.skeleton-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 8px;
+}
+
+.skeleton-cat {
+    height: 54px;
+    border-radius: 16px;
+    background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.3s infinite linear;
+}
+
+.skeleton-card {
+    display: flex;
+    gap: 16px;
+    background: #ffffff;
+    padding: 16px;
+    border-radius: 20px;
+    border: 1px solid #e2e8f0;
+}
+
+.skeleton-img {
+    width: 108px;
+    height: 108px;
+    border-radius: 16px;
+    flex-shrink: 0;
+    background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.3s infinite linear;
+}
+
+.skeleton-lines {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+}
+
+.skeleton-line {
+    height: 14px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.3s infinite linear;
+}
+
+.skeleton-line.w-90 { width: 90%; }
+.skeleton-line.w-85 { width: 85%; }
+.skeleton-line.w-80 { width: 80%; }
+.skeleton-line.w-75 { width: 75%; }
+.skeleton-line.w-70 { width: 70%; }
+.skeleton-line.w-60 { width: 60%; }
+.skeleton-line.w-40 { width: 40%; height: 20px; margin-top: 6px; }
+
+@keyframes skeletonShimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+/* Acessibilidade Cognitiva / Sensibilidade a Movimento (W3C COGA) */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

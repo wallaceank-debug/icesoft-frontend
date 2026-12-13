@@ -80,6 +80,24 @@
         </header>
 
         <main class="area-configuracoes" id="painel-configuracoes">
+
+            <!-- 📊 PAINEL SEMANAL DE VALIDAÇÃO (KPIs 2027) -->
+            <section class="card-config" style="grid-column: 1 / -1; border-top: 4px solid #e91e63; margin-bottom: 5px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 2px solid #f0f2f5; padding-bottom: 12px; margin-bottom: 18px;">
+                    <div>
+                        <h3 style="margin: 0; border: none; padding: 0; color: #022344;">📊 Painel Semanal de Validação (Metas 2027)</h3>
+                        <span style="font-size: 0.85rem; color: #64748b;">Acompanhe em tempo real o impacto das melhorias no cardápio online da Icesoft</span>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <button type="button" id="btn-kpi-7d" onclick="carregarPainelKpisSemanal(7)" style="padding: 8px 14px; border-radius: 8px; border: 2px solid #e91e63; background: #e91e63; color: #fff; font-weight: 700; cursor: pointer;">Últimos 7 dias</button>
+                        <button type="button" id="btn-kpi-30d" onclick="carregarPainelKpisSemanal(30)" style="padding: 8px 14px; border-radius: 8px; border: 2px solid #cbd5e1; background: #fff; color: #475569; font-weight: 700; cursor: pointer;">Últimos 30 dias</button>
+                    </div>
+                </div>
+
+                <div id="grid-kpis-semanais" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+                    <p style="color: #64748b; grid-column: 1 / -1; text-align: center;">⏳ Calculando indicadores reais...</p>
+                </div>
+            </section>
             
             <div>
                 <div class="card-config">
@@ -129,20 +147,26 @@
                 </div>
 
                 <div class="card-config">
-                    <h3>📍 Informações e Horários</h3>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid #f0f2f5; padding-bottom: 10px; margin-bottom: 18px; flex-wrap: wrap;">
+                        <h3 style="margin: 0; border: none; padding: 0;">📍 Informações e Horários</h3>
+                        <button type="button" onclick="preencherPadraoIcesoft()" style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">✨ Preencher Padrão Icesoft</button>
+                    </div>
                     
                     <label style="display:block; margin-bottom:5px; font-weight:bold; color:#555;">Endereço Físico</label>
-                    <input type="text" id="config-endereco" placeholder="Ex: Rua Victor Marcondes Sampaio, 170" style="width:100%; padding:12px; margin-bottom:15px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins';">
+                    <input type="text" id="config-endereco" placeholder="Ex: Rua Vítor Marcondes Sampaio, 170 - Centro, Quatis - RJ" style="width:100%; padding:12px; margin-bottom:15px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins';">
+
+                    <label style="display:block; margin-bottom:5px; font-weight:bold; color:#555;">WhatsApp de Ajuda da Loja (com DDD)</label>
+                    <input type="tel" id="config-whatsapp-ajuda" placeholder="Ex: 5524999999999" style="width:100%; padding:12px; margin-bottom:15px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins';">
 
                     <label style="display:block; margin-bottom:5px; font-weight:bold; color:#555;">Horários de Funcionamento</label>
-                    <textarea id="config-horarios" rows="3" placeholder="Ex: Terça a Domingo das 14:00 às 22:00" style="width:100%; padding:12px; margin-bottom:15px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins'; resize:none;"></textarea>
+                    <textarea id="config-horarios" rows="3" placeholder="Ex: Terça a Domingo das 14:00 às 21:00" style="width:100%; padding:12px; margin-bottom:15px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins'; resize:none;"></textarea>
 
                     <label style="display:block; margin-bottom:5px; font-weight:bold; color:#555;">Formas de Pagamento Aceitas</label>
-                    <textarea id="config-pagamentos" rows="2" placeholder="Ex: Pix, Cartão de Crédito, Débito e Dinheiro Vivo" style="width:100%; padding:12px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins'; resize:none;"></textarea>
+                    <textarea id="config-pagamentos" rows="3" placeholder="Ex: Pix Online, Cartão, Pluxee/VR/Ticket, Dinheiro e Pagamento Dividido" style="width:100%; padding:12px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins'; resize:none;"></textarea>
                     
-                    <!-- NOVO CAMPO: PEDIDO MÍNIMO PARA DELIVERY -->
+                    <!-- PEDIDO MÍNIMO PARA DELIVERY -->
                     <label style="display:block; margin-top:20px; margin-bottom:5px; font-weight:bold; color:#555;">Valor Mínimo para Delivery (R$)</label>
-                    <input type="number" id="config-pedido-minimo" placeholder="Ex: 20.00" style="width:100%; padding:12px; margin-bottom:5px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins';">
+                    <input type="number" id="config-pedido-minimo" placeholder="Ex: 0" style="width:100%; padding:12px; margin-bottom:5px; border-radius:8px; border:1px solid #ccc; box-sizing:border-box; font-family:'Poppins';">
                     <span style="font-size: 0.8rem; color: #777; display: block; margin-bottom: 15px;">Pedidos abaixo desse valor só poderão ser Retirados na Loja. Deixe 0 para não exigir mínimo.</span>
 
                     <button id="btn-salvar-infos" onclick="salvarInformacoesLoja()" style="width:100%; padding:15px; margin-top:10px; background:#2196F3; color:white; border:none; border-radius:8px; font-weight:bold; font-size:1.1rem; cursor:pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
