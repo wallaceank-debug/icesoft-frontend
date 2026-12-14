@@ -10,7 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./style.css?v=2.6">
     <link rel="manifest" href="./manifest.json">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=delete,edit,loyalty,my_location,redeem,restaurant_menu,search,stars,storefront" />
     
     <style>
         /* =========================================================
@@ -53,9 +53,7 @@
            HEADER DA LOJA E BUSCA INTELIGENTE
         ========================================================= */
         .app-header-moderno {
-            background: rgba(255, 255, 255, 0.92);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
+            background: rgba(255, 255, 255, 0.98);
             padding: 20px 20px 16px 20px;
             border-bottom: 1px solid rgba(226, 232, 240, 0.7);
             position: relative;
@@ -111,10 +109,8 @@
             position: sticky;
             top: 0;
             z-index: 1000;
-            background: rgba(248, 250, 252, 0.88) !important;
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border-bottom: 1px solid rgba(226, 232, 240, 0.6);
+            background: rgba(248, 250, 252, 0.97) !important;
+            border-bottom: 1px solid rgba(226, 232, 240, 0.85);
             width: 100%;
             padding-top: 6px;
             -webkit-backface-visibility: hidden;
@@ -319,6 +315,8 @@
             gap: 16px !important;
             transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease !important;
             position: relative;
+            content-visibility: auto;
+            contain-intrinsic-size: auto 142px;
         }
 
         .produto-card:active {
@@ -453,8 +451,7 @@
         #barra-cupom-flutuante {
             max-width: 600px !important;
             border-top: 1px solid var(--borda-suave);
-            background: rgba(255, 255, 255, 0.96) !important;
-            backdrop-filter: blur(12px);
+            background: rgba(255, 255, 255, 0.98) !important;
         }
 
         /* =========================================================
@@ -462,10 +459,8 @@
         ========================================================= */
         .bottom-nav {
             max-width: 600px !important;
-            background: rgba(255, 255, 255, 0.92) !important;
-            backdrop-filter: blur(16px) !important;
-            -webkit-backdrop-filter: blur(16px) !important;
-            border-top: 1px solid rgba(226, 232, 240, 0.8) !important;
+            background: rgba(255, 255, 255, 0.98) !important;
+            border-top: 1px solid rgba(226, 232, 240, 0.9) !important;
             box-shadow: 0 -8px 25px rgba(15, 23, 42, 0.05) !important;
             padding: 8px 16px 12px 16px !important;
             border-radius: 24px 24px 0 0 !important;
@@ -488,8 +483,6 @@
            MODAIS, OPÇÕES E CHECKOUT (ESTILO IFOOD / IOS SHEET)
         ========================================================= */
         #modal-checkout, #modal-opcoes, #modal-carrinho-cliente, #modal-info-loja, #modal-avaliacao {
-            backdrop-filter: blur(5px);
-            -webkit-backdrop-filter: blur(5px);
             -webkit-backface-visibility: hidden;
             backface-visibility: hidden;
         }
@@ -1150,7 +1143,7 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
             </div>
 
             <!-- RODAPÉ DO MODAL DE OPÇÕES -->
-            <div style="padding: 14px 20px 20px 20px; background: rgba(255,255,255,0.96); backdrop-filter: blur(10px); border-top: 1px solid var(--borda-suave); box-shadow: 0 -8px 25px rgba(15, 23, 42, 0.05); z-index: 10;">
+            <div style="padding: 14px 20px 20px 20px; background: #ffffff; border-top: 1px solid var(--borda-suave); box-shadow: 0 -8px 25px rgba(15, 23, 42, 0.05); z-index: 10;">
                 
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; gap: 14px;">
                     
@@ -1716,6 +1709,6 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
     </div>
 
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-    <script src="./app.js?v=2.8"></script>
+    <script src="./app.js?v=2.9"></script>
 </body>
 </html>

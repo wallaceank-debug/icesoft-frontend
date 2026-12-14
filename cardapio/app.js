@@ -115,24 +115,16 @@ function isCategoriaAtivaAgora(cat) {
 
 async function carregarTudo() {
     try {
-        // 🌐 O "motor" agora busca as configurações e os DOIS rankings!
-        const [resProd, resGrupos, resBairros, resCat, resConfig, resRankingAdic, resRankingVendas] = await Promise.all([
+        // 🌐 Busca apenas os dados realmente exibidos no cardápio (sem chamadas duplicadas)
+        const [resProd, resGrupos, resBairros, resCat, resRankingAdic] = await Promise.all([
             fetch(`${API_URL}/produtos`),
             fetch(`${API_URL}/grupos`),
             fetch(`${API_URL}/bairros`),
             fetch(`${API_URL}/categorias`),
-            fetch(`${API_URL}/configuracoes`), 
-            fetch(`${API_URL}/ranking/adicionais`),
-            fetch(`${API_URL}/ranking`) // 👈 AQUI: Buscando o Ranking Verdadeiro do Servidor
+            fetch(`${API_URL}/ranking/adicionais`)
         ]);
 
         try { topAdicionaisGlobais = await resRankingAdic.json(); } catch(e) { topAdicionaisGlobais = []; }
-        
-        let topProdutosGlobais = [];
-        try { topProdutosGlobais = await resRankingVendas.json(); } catch(e) { topProdutosGlobais = []; }
-
-        // 👈 AQUI: Lemos as configurações ANTES de tentar desenhar os banners
-        const configs = await resConfig.json(); 
 
         let produtosBrutos = await resProd.json();
         
@@ -324,7 +316,7 @@ function obterProdutosEmOfertaVisiveis(lista, categoriasOrdenadas) {
 
 function renderizarCardapio(lista) {
     const container = document.getElementById('lista-produtos');
-    container.innerHTML = '<h2 style="margin-bottom: 16px; color: #0f172a; font-weight: 800;">Cardápio</h2>';
+    let htmlCardapio = '<h2 style="margin-bottom: 16px; color: #0f172a; font-weight: 800;">Cardápio</h2>';
 
     const categoriasOrdenadas = obterOrdemDasCategorias(lista);
     const inputBuscaEl = document.getElementById('busca-produtos');
@@ -390,7 +382,7 @@ function renderizarCardapio(lista) {
                 let corFundo = qtdEstoque > 5 ? '#dcfce7' : '#fef3c7'; 
                 let corTexto = qtdEstoque > 5 ? '#15803d' : '#b45309'; 
                 if (qtdEstoque <= 2) { corFundo = '#fee2e2'; corTexto = '#b91c1c'; } 
-                tagHtml += `<div style="position: absolute; bottom: 6px; left: 6px; right: 6px; background: ${corFundo}f2; backdrop-filter: blur(4px); color:${corTexto}; font-size: 0.65rem; font-weight: 800; padding: 3px 6px; border-radius: 8px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.12); z-index: 15;">📦 Restam ${qtdEstoque}</div>`;
+                tagHtml += `<div style="position: absolute; bottom: 6px; left: 6px; right: 6px; background: ${corFundo}f5; color:${corTexto}; font-size: 0.65rem; font-weight: 800; padding: 3px 6px; border-radius: 8px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.12); z-index: 15;">📦 Restam ${qtdEstoque}</div>`;
             }
 
             // PREÇO 2026: R$ discreto + tabular-nums (Lei 10.962/04 + clareza imediata)
@@ -497,7 +489,7 @@ function renderizarCardapio(lista) {
 
         const catNomeSeguro = catNome.replace(/"/g, '&quot;');
 
-        container.innerHTML += `
+        htmlCardapio += `
             <div style="margin-bottom: 18px;">
                 <h3 id="${catId}" data-categoria="${catNomeSeguro}" class="${classePromoHeader}" onclick="toggleCategoriaCardapio('${conteudoId}', this)" style="margin: 0 0 10px 0; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; font-size: 1.05rem; border-radius: 16px; user-select: none;">
                     <span style="flex: 1; padding-right: 6px; line-height: 1.3; word-break: break-word; font-weight: 800;">${catNome}</span>
@@ -513,6 +505,8 @@ function renderizarCardapio(lista) {
             </div>
         `;
     });
+
+    container.innerHTML = htmlCardapio;
 }
 
 function rolarParaCategoria(id) {
@@ -2682,22 +2676,28 @@ window.rolarParaCategoria = function(nomeCategoria) {
 };
 
 // ==========================================
-// 🔍 SISTEMA DE BUSCA EM TEMPO REAL
+// 🔍 SISTEMA DE BUSCA EM TEMPO REAL (COM DEBOUNCE)
 // ==========================================
 const inputBusca = document.getElementById('busca-produtos');
+let timerBuscaProdutos = null;
 
 if (inputBusca) {
     inputBusca.addEventListener('input', function() {
-        const termo = this.value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const valorDigitado = this.value;
+        clearTimeout(timerBuscaProdutos);
 
-        const produtosFiltrados = produtosDaNuvem.filter(p => {
-            const nome = p.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-            const descricao = p.descricao && p.descricao !== 'null' ? p.descricao.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
-            
-            return nome.includes(termo) || descricao.includes(termo);
-        });
+        timerBuscaProdutos = setTimeout(() => {
+            const termo = valorDigitado.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-        renderizarCardapio(produtosFiltrados);
+            const produtosFiltrados = produtosDaNuvem.filter(p => {
+                const nome = p.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                const descricao = p.descricao && p.descricao !== 'null' ? p.descricao.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
+                
+                return nome.includes(termo) || descricao.includes(termo);
+            });
+
+            renderizarCardapio(produtosFiltrados);
+        }, 220);
     });
 }
 
