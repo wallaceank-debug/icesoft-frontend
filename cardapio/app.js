@@ -237,6 +237,7 @@ function renderizarCidades() {
 }
 
 function aoMudarCidade() {
+    coordenadasGPSCliente = null; // Limpa pino antigo se o cliente trocou de cidade manualmente
     const selectCidade = document.getElementById('cliente-cidade');
     const cidadeEscolhida = selectCidade.value;
     renderizarBairros(cidadeEscolhida);
@@ -1926,7 +1927,9 @@ async function salvarVendaDelivery(statusForcado = "Pendente Delivery", transaca
                 taxa_entrega: taxaEntrega,
                 desconto: desconto,
                 cupom_usado: cupomAtivo ? cupomAtivo.codigo : null,
-                pagamentos_detalhes: detalhesPagamento
+                pagamentos_detalhes: detalhesPagamento,
+                cliente_lat: (tipoEntrega === 'delivery' && coordenadasGPSCliente) ? coordenadasGPSCliente.lat : null,
+                cliente_lng: (tipoEntrega === 'delivery' && coordenadasGPSCliente) ? coordenadasGPSCliente.lng : null
             })
         });
 
@@ -4178,7 +4181,10 @@ function aoDigitarCep(input) {
     if (v.length === 8) buscarCepViaCEP(v);
 }
 
+let coordenadasGPSCliente = null; // 📍 Guarda o pino exato (lat/lng) quando o cliente usa o GPS
+
 async function buscarCepViaCEP(cepValor) {
+    coordenadasGPSCliente = null; // Buscou outro CEP manualmente -> limpa pino GPS anterior
     const cep = String(cepValor || '').replace(/\D/g, '');
     if (cep.length !== 8) {
         mostrarStatusLocalizacao('Digite um CEP com 8 números (ex: 27410-000).', 'erro');
@@ -4205,10 +4211,16 @@ function usarLocalizacaoGPS() {
         mostrarStatusLocalizacao('Seu navegador não suporta GPS. Use o campo de CEP abaixo.', 'erro');
         return;
     }
-    mostrarStatusLocalizacao('📡 Obtendo sua localização...', 'info');
+    mostrarStatusLocalizacao('📡 Obtendo sua localização exata...', 'info');
     navigator.geolocation.getCurrentPosition(async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        // Guarda o marcador exato imediatamente (mesmo se a busca do nome da rua falhar)
+        coordenadasGPSCliente = {
+            lat: Number(latitude.toFixed(7)),
+            lng: Number(longitude.toFixed(7))
+        };
+
         try {
-            const { latitude, longitude } = pos.coords;
             const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=pt-BR`);
             const data = await res.json();
             const addr = data.address || {};
@@ -4221,14 +4233,21 @@ function usarLocalizacaoGPS() {
                 if (elCep) elCep.value = `${cep.slice(0, 5)}-${cep.slice(5)}`;
             }
             aplicarEnderecoAutomatico({ rua, bairro, cidade });
-            mostrarStatusLocalizacao('✅ Localização preenchida! Confira seu bairro e informe o número.', 'ok');
+            mostrarStatusLocalizacao('📍 Marcador exato capturado! Confira seu bairro e informe o número.', 'ok');
             document.getElementById('cliente-numero')?.focus();
         } catch (e) {
-            mostrarStatusLocalizacao('Não conseguimos ler o endereço do GPS. Digite seu CEP abaixo.', 'erro');
+            mostrarStatusLocalizacao('📍 Localização salva! Complete os campos abaixo manualmente.', 'ok');
         }
     }, () => {
+        coordenadasGPSCliente = null;
         mostrarStatusLocalizacao('Permissão de localização negada. Digite seu CEP abaixo.', 'erro');
-    }, { enableHighAccuracy: true, timeout: 8000 });
+    }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+// Se o cliente digitar manualmente outra rua, limpa o pino GPS para evitar divergência
+const campoRuaGps = document.getElementById('cliente-rua');
+if (campoRuaGps) {
+    campoRuaGps.addEventListener('input', () => { coordenadasGPSCliente = null; });
 }
 
 // 3. Ação do botão Instalar
