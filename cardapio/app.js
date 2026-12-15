@@ -570,6 +570,15 @@ function obterMinimoDoGrupoNoProduto(grupoId, produtoRef = produtoEmSelecao) {
     return isObrigatorioPadrao ? 1 : 0;
 }
 
+// 🛡️ Descobre o limite máximo individual de um adicional (ou usa o limite do grupo se estiver livre)
+function obterLimiteDoAdicional(grupo, nomeItem, limiteGrupo) {
+    if (!grupo || !Array.isArray(grupo.itens)) return limiteGrupo;
+    const nomeLimpo = String(nomeItem || '').replace(/\\'/g, "'").trim();
+    const itemBanco = grupo.itens.find(i => String(i.nome || '').trim() === nomeLimpo);
+    const limItem = itemBanco ? (Number(itemBanco.limite_max) || 0) : 0;
+    return limItem > 0 ? Math.min(limItem, limiteGrupo) : limiteGrupo;
+}
+
 // 📦 MOTOR DE AUDITORIA DE ESTOQUE NO CARRINHO (PRODUTOS AVULSOS + COMBOS)
 function contarUsoProdutoNoCarrinho(idProdutoAlvo, ignorarIndex = -1) {
     let totalNoCarrinho = 0;
@@ -740,6 +749,9 @@ function abrirModalEscolha(produto, isEditing = false) {
                     nomeLimpoVisual = nomeCompleto.replace(/\[.*?\]/, '').trim(); 
                 }
 
+                const limiteItemRaw = Number(item.limite_max) || 0;
+                const limiteDoItem = (limiteItemRaw > 0) ? Math.min(limiteItemRaw, limiteAtual) : limiteAtual;
+
                 if (temPromo) {
                     let textoBadgePromo = '🔥 PROMO';
                     if (precoSeguro === 0) {
@@ -751,6 +763,10 @@ function abrirModalEscolha(produto, isEditing = false) {
                     tagHtml += `<span class="badge-promo-adicional">${textoBadgePromo}</span>`;
                 } else if (topAdicionaisGlobais.includes(nomeLimpoVisual.trim())) {
                     tagHtml += `<span style="font-size: 0.65rem; background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 999px; font-weight: 800; border: 1px solid #bbf7d0; margin-left: 6px; vertical-align: middle;">🔥 Favorito</span>`;
+                }
+
+                if (limiteItemRaw > 0 && limiteDoItem < limiteAtual) {
+                    tagHtml += `<span style="font-size: 0.65rem; background: #fff7ed; color: #c2410c; padding: 3px 8px; border-radius: 999px; font-weight: 800; border: 1px solid #fed7aa; margin-left: 6px; vertical-align: middle;">Máx. ${limiteDoItem}x</span>`;
                 }
 
                 const imgThumb = item.imagem_url
@@ -803,7 +819,7 @@ function abrirModalEscolha(produto, isEditing = false) {
                             <div id="controle-qtd-${identificador}" style="display: ${displayControle}; align-items: center; background: #ffffff; border: 1.5px solid var(--cor-primaria, #e91e63); border-radius: 999px; padding: 2px; box-shadow: 0 2px 8px rgba(233, 30, 99, 0.12);">
                                 <button onclick="alterarQtdOpcional(${grupo.id}, '${nomeCompleto}', ${precoSeguro}, -1, '${identificador}')" style="background: none; border: none; font-size: 1.25rem; font-weight: 700; color: #475569; cursor: pointer; width: 38px; height: 40px; display: flex; justify-content: center; align-items: center;">-</button>
                                 <span id="${identificador}" style="font-weight: 800; font-size: 0.98rem; color: #0f172a; min-width: 24px; text-align: center;">${qtdExistente}</span>
-                                <button onclick="alterarQtdOpcional(${grupo.id}, '${nomeCompleto}', ${precoSeguro}, 1, '${identificador}')" style="background: none; border: none; font-size: 1.25rem; font-weight: 700; color: var(--cor-primaria, #e91e63); cursor: pointer; width: 38px; height: 40px; display: flex; justify-content: center; align-items: center;">+</button>
+                                <button id="btn-mais-${identificador}" onclick="alterarQtdOpcional(${grupo.id}, '${nomeCompleto}', ${precoSeguro}, 1, '${identificador}')" style="background: none; border: none; font-size: 1.25rem; font-weight: 700; color: var(--cor-primaria, #e91e63); cursor: pointer; width: 38px; height: 40px; display: flex; justify-content: center; align-items: center; opacity: ${qtdExistente >= limiteDoItem ? '0.35' : '1'}; transition: opacity 0.2s;">+</button>
                             </div>
                         </div>
                     </div>`;
@@ -1018,6 +1034,7 @@ function toggleOpcional(grupoId, nomeItem, preco, chkId) {
 function alterarQtdOpcional(grupoId, nomeItem, preco, delta, spanId) {
     const grupo = gruposGlobais.find(g => g.id === grupoId);
     const limiteAtual = obterLimiteDoGrupoNoProduto(grupoId);
+    const limiteDoItem = obterLimiteDoAdicional(grupo, nomeItem, limiteAtual);
     
     let totalSelecionadoNoGrupo = 0;
     escolhasAtuais.forEach(e => {
@@ -1029,6 +1046,10 @@ function alterarQtdOpcional(grupoId, nomeItem, preco, delta, spanId) {
     let qtdAtual = itemAtual ? itemAtual.quantidade : 0;
 
     if (delta > 0) { 
+        if (qtdAtual >= limiteDoItem) {
+            const nomeExib = String(nomeItem || '').replace(/\[.*?\]/, '').trim();
+            return alert(`⚠️ Você pode escolher no máximo ${limiteDoItem}x "${nomeExib}" por produto.`);
+        }
         if (totalSelecionadoNoGrupo >= limiteAtual) {
             return alert(`Você só pode escolher até ${limiteAtual} opção(ões) em ${grupo.nome}`);
         }
@@ -1063,6 +1084,11 @@ function alterarQtdOpcional(grupoId, nomeItem, preco, delta, spanId) {
             btnIni.style.display = 'flex';
             controleQtd.style.display = 'none';
         }
+    }
+
+    const btnMais = document.getElementById(`btn-mais-${spanId}`);
+    if (btnMais) {
+        btnMais.style.opacity = qtdAtual >= limiteDoItem ? '0.35' : '1';
     }
 
     atualizarContadorGrupo(grupoId, limiteAtual);
@@ -2367,9 +2393,14 @@ function renderizarUpsellCheckout() {
         nomeProximaMeta = 'Entrega Grátis (PR)';
     }
 
+    const categoriasLiberadasDelivery = obterOrdemDasCategorias(produtosDaNuvem);
+    const produtoVisivelNoDelivery = (p) =>
+        categoriasLiberadasDelivery.some(catNome => produtoPertenceACategoria(p, catNome));
+
     const idsSeguros = idsUpsellGlobais.map(id => Number(id));
     const baseUpsell = produtosDaNuvem.filter(p =>
         !p._esgotadoHoje &&
+        produtoVisivelNoDelivery(p) &&
         !idsNoCarrinho.has(Number(p.id)) &&
         idsSeguros.includes(Number(p.id))
     );
@@ -2378,7 +2409,7 @@ function renderizarUpsellCheckout() {
     let produtosSugeridos = [...baseUpsell];
     if (faltaProximaMeta > 0) {
         const candidatosPonte = produtosDaNuvem.filter(p => {
-            if (p._esgotadoHoje || idsNoCarrinho.has(Number(p.id)) || p.is_combo) return false;
+            if (p._esgotadoHoje || !produtoVisivelNoDelivery(p) || idsNoCarrinho.has(Number(p.id)) || p.is_combo) return false;
             const temObrigatorio = (p.grupos_ids || []).some(gid => obterMinimoDoGrupoNoProduto(gid, p) > 0);
             return !temObrigatorio && Number(p.preco) >= faltaProximaMeta && Number(p.preco) <= Math.max(faltaProximaMeta * 1.6, faltaProximaMeta + 12);
         }).sort((a, b) => Math.abs(Number(a.preco) - (faltaProximaMeta * 1.2)) - Math.abs(Number(b.preco) - (faltaProximaMeta * 1.2)));
@@ -5245,6 +5276,9 @@ function abrirModalCombo(produtoCombo, isEditing = false) {
                         tagHtml += `<span class="tag-recomendacao">${matchTag[1]}</span>`;
                         nomeLimpoVisual = nomeCompleto.replace(/\[.*?\]/, '').trim(); 
                     }
+                    const limiteItemRaw = Number(item.limite_max) || 0;
+                    const limiteDoItem = (limiteItemRaw > 0) ? Math.min(limiteItemRaw, limiteAtual) : limiteAtual;
+
                     if (temPromo) {
                         let textoBadgePromo = '🔥 PROMO';
                         if (precoSeguro === 0) {
@@ -5256,6 +5290,10 @@ function abrirModalCombo(produtoCombo, isEditing = false) {
                         tagHtml += `<span class="badge-promo-adicional">${textoBadgePromo}</span>`;
                     } else if (topAdicionaisGlobais.includes(nomeLimpoVisual.trim())) {
                         tagHtml += `<span style="font-size: 0.65rem; background: #c4eed0; color: #0f5223; padding: 3px 8px; border-radius: 12px; font-weight: bold; border: 1px solid #8fcf9e; margin-left: 6px; vertical-align: middle;">🔥 Mais Pedido</span>`;
+                    }
+
+                    if (limiteItemRaw > 0 && limiteDoItem < limiteAtual) {
+                        tagHtml += `<span style="font-size: 0.65rem; background: #fff7ed; color: #c2410c; padding: 3px 8px; border-radius: 999px; font-weight: 800; border: 1px solid #fed7aa; margin-left: 6px; vertical-align: middle;">Máx. ${limiteDoItem}x</span>`;
                     }
 
                     const imgThumb = item.imagem_url ? `<img src="${item.imagem_url}" onclick="event.stopPropagation(); abrirFotoInteira(this.src)" style="width: 48px; height: 48px; border-radius: 8px; object-fit: cover; border: ${temPromo ? '2px solid #fb7185' : '1px solid #eee'}; flex-shrink: 0;">` : ``; 
@@ -5293,7 +5331,7 @@ function abrirModalCombo(produtoCombo, isEditing = false) {
                                 <div id="controle-qtd-${identificador}" style="display: ${displayControle}; align-items: center; background: #f4f7f6; border: 1px solid var(--cor-primaria, #e91e63); border-radius: 8px; padding: 2px;">
                                     <button onclick="alterarQtdOpcionalCombo('${secaoId}', '${nomeCompleto}', ${precoSeguro}, -1, '${identificador}', ${limiteAtual}, '${grupo.nome}')" style="background: none; border: none; font-size: 1.2rem; color: #555; cursor: pointer; width: 32px; height: 32px;">-</button>
                                     <span id="${identificador}" style="font-weight: bold; font-size: 1rem; color: #333; min-width: 24px; text-align: center;">${qtdExistente}</span>
-                                    <button onclick="alterarQtdOpcionalCombo('${secaoId}', '${nomeCompleto}', ${precoSeguro}, 1, '${identificador}', ${limiteAtual}, '${grupo.nome}')" style="background: none; border: none; font-size: 1.2rem; color: var(--cor-primaria, #e91e63); cursor: pointer; width: 32px; height: 32px;">+</button>
+                                    <button id="btn-mais-${identificador}" onclick="alterarQtdOpcionalCombo('${secaoId}', '${nomeCompleto}', ${precoSeguro}, 1, '${identificador}', ${limiteAtual}, '${grupo.nome}')" style="background: none; border: none; font-size: 1.2rem; color: var(--cor-primaria, #e91e63); cursor: pointer; width: 32px; height: 32px; opacity: ${qtdExistente >= limiteDoItem ? '0.35' : '1'}; transition: opacity 0.2s;">+</button>
                                 </div>
                             </div>
                         </div>`;
@@ -5382,6 +5420,10 @@ function toggleOpcionalCombo(secaoId, nomeItem, preco, chkId, limiteAtual) {
 }
 
 function alterarQtdOpcionalCombo(secaoId, nomeItem, preco, delta, spanId, limiteAtual, nomeGrupo) {
+    const grupoIdOriginal = Number(String(secaoId).split('_')[2]);
+    const grupo = gruposGlobais.find(g => g.id === grupoIdOriginal);
+    const limiteDoItem = obterLimiteDoAdicional(grupo, nomeItem, limiteAtual);
+
     let totalSelecionadoNoGrupo = 0;
     escolhasAtuais.forEach(e => { if (e.secaoId === secaoId) totalSelecionadoNoGrupo += e.quantidade; });
 
@@ -5390,6 +5432,10 @@ function alterarQtdOpcionalCombo(secaoId, nomeItem, preco, delta, spanId, limite
     let qtdAtual = itemAtual ? itemAtual.quantidade : 0;
 
     if (delta > 0) { 
+        if (qtdAtual >= limiteDoItem) {
+            const nomeExib = String(nomeItem || '').replace(/\[.*?\]/, '').trim();
+            return alert(`⚠️ Você pode escolher no máximo ${limiteDoItem}x "${nomeExib}" por item do combo.`);
+        }
         if (totalSelecionadoNoGrupo >= limiteAtual) {
             return alert(`Você só pode escolher até ${limiteAtual} opção(ões) em ${nomeGrupo}`);
         }
@@ -5423,6 +5469,12 @@ function alterarQtdOpcionalCombo(secaoId, nomeItem, preco, delta, spanId, limite
             controleQtd.style.display = 'none';
         }
     }
+
+    const btnMais = document.getElementById(`btn-mais-${spanId}`);
+    if (btnMais) {
+        btnMais.style.opacity = qtdAtual >= limiteDoItem ? '0.35' : '1';
+    }
+
     atualizarPrecoDinamico();
 }
 
@@ -5936,8 +5988,16 @@ async function carregarVitrineClima() {
             ? /(maracuj[aá]|vitamina|morango|a[çc]a[ií]|milk\s?shake|sorvete)/i
             : /(brownie|nutella|ovomaltine|trufado|chocolate|ninho|dois amores)/i;
 
+        const categoriasLiberadasDelivery = obterOrdemDasCategorias(produtosDaNuvem);
+        const produtoVisivelNoDelivery = (p) =>
+            categoriasLiberadasDelivery.some(catNome => produtoPertenceACategoria(p, catNome));
+
         const sugestoes = produtosDaNuvem
-            .filter(p => !p._esgotadoHoje && regexAlvo.test(`${p.nome} ${p.descricao || ''}`))
+            .filter(p =>
+                !p._esgotadoHoje &&
+                produtoVisivelNoDelivery(p) &&
+                regexAlvo.test(`${p.nome} ${p.descricao || ''}`)
+            )
             .slice(0, 3);
 
         if (sugestoes.length === 0) return;
