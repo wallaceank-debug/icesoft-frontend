@@ -1230,14 +1230,13 @@ function confirmarEscolhasEAdicionar(isResgate = false) {
     });
 
     const valorComplementos = escolhasAtuais.reduce((soma, e) => soma + (Number(e.preco) * e.quantidade), 0);
-    let precoFinal = precoBase + valorComplementos;
+    let precoFinal = Number((precoBase + valorComplementos).toFixed(2));
 
     let pontosUsados = 0;
     let pontosGanhos = 0;
 
     if (isResgate) {
-        precoFinal = Number(produtoEmSelecao.resgate_dinheiro) || 0;
-        precoFinal += valorComplementos;
+        precoFinal = Number(((Number(produtoEmSelecao.resgate_dinheiro) || 0) + valorComplementos).toFixed(2));
         pontosUsados = Number(produtoEmSelecao.pontos_resgate) || 0;
         nomeFinal = "🎁 [RESGATE] " + nomeFinal;
     } else {
@@ -1813,22 +1812,32 @@ function atualizarTotalCheckout() {
     const valorDesconto = document.getElementById('desconto-display-valor');
 
     if (cupomAtivo) {
-        let valorCupomNum = Number(cupomAtivo.valor) || 0;
-        
-        if (cupomAtivo.tipo === 'porcentagem') {
-            desconto = subtotal * (valorCupomNum / 100);
+        const minCupom = cupomAtivo.codigo === 'FIDELIDADE_VIP'
+            ? (Number(window.minimoParaResgatarGlobal) || 0)
+            : (Number(cupomAtivo.minimo) || 0);
+
+        if (minCupom > 0 && subtotal < minCupom) {
+            cupomAtivo = null;
+            const msgCup = document.getElementById('msg-cupom');
+            if (msgCup) msgCup.style.display = 'none';
+            if (linhaDesconto) linhaDesconto.style.display = 'none';
         } else {
-            desconto = valorCupomNum;
+            let valorCupomNum = Number(cupomAtivo.valor) || 0;
+            if (cupomAtivo.tipo === 'porcentagem') {
+                desconto = subtotal * (valorCupomNum / 100);
+            } else {
+                desconto = valorCupomNum;
+            }
+            desconto = Number(Math.min(subtotal, Math.max(0, desconto)).toFixed(2));
+
+            if (linhaDesconto) linhaDesconto.style.display = 'flex';
+            if (valorDesconto) valorDesconto.innerText = `- R$ ${desconto.toFixed(2).replace('.', ',')}`;
         }
-        
-        if (linhaDesconto) linhaDesconto.style.display = 'flex';
-        if (valorDesconto) valorDesconto.innerText = `- R$ ${desconto.toFixed(2).replace('.', ',')}`;
     } else {
         if (linhaDesconto) linhaDesconto.style.display = 'none';
     }
 
-    let totalFinal = (subtotal - desconto) + taxaEntrega;
-    if (totalFinal < 0) totalFinal = 0; 
+    let totalFinal = Number(Math.max(0, (subtotal - desconto) + taxaEntrega).toFixed(2));
     
     const totalDisplay = document.getElementById('total-checkout-display');
     if (totalDisplay) totalDisplay.innerText = `R$ ${totalFinal.toFixed(2).replace('.', ',')}`;
@@ -1850,6 +1859,7 @@ async function salvarVendaDelivery(statusForcado = "Pendente Delivery", transaca
     if (cupomAtivo) {
         let valorCupomNum = Number(cupomAtivo.valor) || 0;
         desconto = cupomAtivo.tipo === 'porcentagem' ? subtotal * (valorCupomNum / 100) : valorCupomNum;
+        desconto = Number(Math.min(subtotal, Math.max(0, desconto)).toFixed(2));
     }
     
     const tipoEntrega = document.querySelector('input[name="tipo_entrega"]:checked').value;
@@ -1863,8 +1873,8 @@ async function salvarVendaDelivery(statusForcado = "Pendente Delivery", transaca
         const opcaoSelecionada = selectBairro.options[selectBairro.selectedIndex];
         taxaEntrega = Number(opcaoSelecionada.getAttribute('data-taxa')) || 0;
         
-        // ✨ CORREÇÃO: Salva a taxa zerada no banco se for Porto Real e atingiu a meta
-        if (cidade === 'Porto Real' && subtotal >= 45.00) {
+        // ✨ CORREÇÃO: Quatis sempre grátis e Porto Real grátis acima de R$ 45
+        if (cidade === 'Quatis' || (cidade === 'Porto Real' && subtotal >= 45.00)) {
             taxaEntrega = 0;
         }
         
@@ -1959,24 +1969,24 @@ async function salvarVendaDelivery(statusForcado = "Pendente Delivery", transaca
             console.log("Aviso: Falha ao registrar na nuvem.");
             return false;
         } else {
-            // 👇 A MÁGICA DA ATUALIZAÇÃO EM TEMPO REAL:
-            // Atualizamos a "carteirinha" salva na memória do celular do cliente imediatamente
+            const resData = await res.json().catch(() => ({}));
+
+            // 👇 Atualiza a "carteirinha" salva na memória do celular do cliente imediatamente
             let clienteSalvo = localStorage.getItem('icesoft_cliente');
             if (clienteSalvo) {
                 let cliente = JSON.parse(clienteSalvo);
-                
-                // Soma os pontos de tudo que estava no carrinho
                 let pontosGanhosPedido = carrinho.reduce((soma, item) => soma + (Number(item.pontosGanhos) || 0), 0);
                 let pontosUsadosPedido = carrinho.reduce((soma, item) => soma + (Number(item.pontosUsados) || 0), 0);
-                
-                // Faz a matemática e salva
                 cliente.pontos_acumulados = (Number(cliente.pontos_acumulados) || 0) + pontosGanhosPedido - pontosUsadosPedido;
                 localStorage.setItem('icesoft_cliente', JSON.stringify(cliente));
-                
-                // Pede para o layout repintar o Cartão VIP na aba Clube
                 atualizarInterfaceLogin(cliente); 
             }
-            return true;
+            return {
+                sucesso: true,
+                venda_id: resData.venda_id || null,
+                valor_total: Number(resData.valor_total ?? totalFinal),
+                valor_pix: Number(resData.valor_pix ?? totalFinal)
+            };
         }
     } catch (e) { 
         console.log("Aviso: Falha de rede ao registrar.");
@@ -2051,8 +2061,9 @@ async function processarEnvioWhatsApp() {
 
     // 4. Limpa o carrinho e esconde a tela de checkout
     ignorandoSyncAposCompra = true;
-    carrinho = []; 
-    atualizarBarraCarrinho(); 
+    cupomAtivo = null;
+    carrinho = [];
+    atualizarBarraCarrinho();
     fecharModalCheckout();
     
     // 5. Captura o telefone para o Radar e abre a tela de rastreio instantaneamente
@@ -2440,7 +2451,16 @@ function renderizarUpsellCheckout() {
         const precoNormal = Number(p.preco);
         const ehDoUpsellComDesconto = idsSeguros.includes(Number(p.id)) && descontoUpsellGlobal > 0;
         const descontoReal = ehDoUpsellComDesconto ? descontoUpsellGlobal : 0;
-        const precoFinal = precoNormal - (precoNormal * (descontoReal / 100));
+        let precoFinal = precoNormal;
+
+        if (ehDoUpsellComDesconto) {
+            precoFinal = precoNormal - (precoNormal * (descontoReal / 100));
+        } else if (isPromocaoAtivaAgora(p)) {
+            if (p.tipo_promocao === 'porcentagem') precoFinal -= precoFinal * (Number(p.valor_promocao) / 100);
+            else if (p.tipo_promocao === 'fixo') precoFinal -= Number(p.valor_promocao);
+            if (precoFinal < 0) precoFinal = 0;
+        }
+        precoFinal = Number(precoFinal.toFixed(2));
         const nomeLimpo = p.nome.replace(/'/g, "\\'");
         const fechaMeta = faltaProximaMeta > 0 && precoFinal >= faltaProximaMeta;
 
@@ -3686,6 +3706,8 @@ function reabrirModalPixPendente() {
     const banner = document.getElementById('banner-pix-pendente');
     if (banner) banner.style.display = 'none';
 
+    const elValorPix = document.getElementById('pix-valor-display');
+    if (elValorPix) elValorPix.innerText = `Valor do Pix: R$ ${Number(pixSalvo.valor || 0).toFixed(2).replace('.', ',')}`;
     document.getElementById('pix-qr-code').src = `data:image/jpeg;base64,${pixSalvo.qr_code_base64}`;
     document.getElementById('pix-copia-cola').value = pixSalvo.qr_code_copia_cola;
     document.getElementById('btn-copiar-pix').innerText = "📋 Copiar Código Pix";
@@ -3749,79 +3771,55 @@ async function verificarPixPendenteNaMemoria() {
 
 async function gerarEPagarPix(valorEspecifico = null) {
     const btn = document.getElementById('btn-avancar-checkout');
-    btn.innerText = "⏳ Gerando Pix Seguro...";
+    btn.innerText = "⏳ Conferindo pedido e gerando Pix...";
     btn.disabled = true;
     pixConfirmadoEmAndamento = false;
 
-    // 1. Calcula o total exato do carrinho
-    let subtotal = carrinho.reduce((soma, item) => soma + Number(item.preco), 0);
-    let desconto = 0;
-    if (cupomAtivo) {
-        let valorCupomNum = Number(cupomAtivo.valor) || 0;
-        desconto = cupomAtivo.tipo === 'porcentagem' ? subtotal * (valorCupomNum / 100) : valorCupomNum;
-    }
-
-    const tipoEntrega = document.querySelector('input[name="tipo_entrega"]:checked').value;
-    let taxaEntrega = 0;
-    if (tipoEntrega === 'delivery') {
-        const selectBairro = document.getElementById('cliente-bairro');
-        taxaEntrega = Number(selectBairro.options[selectBairro.selectedIndex].getAttribute('data-taxa')) || 0;
-
-        // ✨ CORREÇÃO: Zera a taxa do Pix se for Porto Real e atingiu a meta
-        const selectCidade = document.getElementById('cliente-cidade');
-        const cidade = selectCidade && selectCidade.value ? selectCidade.value : '';
-        if (cidade === 'Porto Real' && subtotal >= 45.00) {
-            taxaEntrega = 0;
-        }
-    }
-
-    let totalFinal = (subtotal - desconto) + taxaEntrega;
-    if (totalFinal < 0) totalFinal = 0;
-
-    const valorCobradoPix = valorEspecifico !== null ? Number(valorEspecifico) : totalFinal;
     const nome = document.getElementById('cliente-nome').value.trim();
     const telefone = padronizarTelefone(document.getElementById('cliente-telefone').value.trim());
 
     try {
-        // 2. Aciona nosso backend para conversar com o Mercado Pago
+        // 1. PRIMEIRO salva e audita o pedido no servidor para obter o valor oficial e o ID
+        const vendaSalva = await salvarVendaDelivery("Aguardando Pagamento", null);
+        if (!vendaSalva || !vendaSalva.venda_id) {
+            btn.disabled = false;
+            atualizarBotaoCTA();
+            return;
+        }
+
+        // 2. DEPOIS pede ao servidor para gerar o Pix usando APENAS o venda_id oficial do banco
         const res = await fetch(`${API_URL}/pagamento/pix`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ valor: valorCobradoPix, cliente_nome: nome, cliente_telefone: telefone })
+            body: JSON.stringify({
+                venda_id: vendaSalva.venda_id,
+                cliente_nome: nome,
+                cliente_telefone: telefone
+            })
         });
 
         const data = await res.json();
 
-        if (data.sucesso) {
-            // 3. Salva a venda travada como "Aguardando Pagamento" (Com tentativa dupla se o 4G do cliente oscilar)
-            let salvouNoBanco = await salvarVendaDelivery("Aguardando Pagamento", data.transacao_id.toString());
-            if (!salvouNoBanco) {
-                // Segunda tentativa automática após 1 segundo
-                await new Promise(r => setTimeout(r, 1000));
-                salvouNoBanco = await salvarVendaDelivery("Aguardando Pagamento", data.transacao_id.toString());
-            }
+        if (res.ok && data.sucesso) {
+            const valorOficialPix = Number(data.valor_cobrado || vendaSalva.valor_pix || 0);
+            const valorTotalOficial = Number(vendaSalva.valor_total || valorOficialPix);
 
-            // 🛑 TRAVA DE SEGURANÇA: Nunca exibe o QR Code se o pedido não tiver sido salvo no banco!
-            if (!salvouNoBanco) {
-                alert("⚠️ Sua internet oscilou e não conseguimos registrar seu pedido. Por favor, toque em Gerar Pix novamente.");
-                btn.disabled = false;
-                atualizarBotaoCTA();
-                return;
-            }
-
-            // 🛡️ GUARDA NA MEMÓRIA DO CELULAR PARA RECUPERAÇÃO CASO O CLIENTE SAIA DA PÁGINA
+            // 🛡️ Guarda na memória do celular com o valor oficial confirmado pelo servidor
             salvarPixPendenteNaMemoria({
                 transacao_id: data.transacao_id.toString(),
                 qr_code_base64: data.qr_code_base64,
                 qr_code_copia_cola: data.qr_code_copia_cola,
-                valor: valorCobradoPix,
-                valor_total_pedido: totalFinal,
+                valor: valorOficialPix,
+                valor_total_pedido: valorTotalOficial,
                 telefone: telefone,
                 criado_em: Date.now(),
                 expira_em: Date.now() + TEMPO_VALIDADE_PIX_MS
             });
 
-            // 4. Prepara a Interface de Cobrança na tela
+            // 3. Exibe o QR Code e o valor exato na tela
+            const elValorPix = document.getElementById('pix-valor-display');
+            if (elValorPix) elValorPix.innerText = `Valor do Pix: R$ ${valorOficialPix.toFixed(2).replace('.', ',')}`;
+
             document.getElementById('pix-qr-code').src = `data:image/jpeg;base64,${data.qr_code_base64}`;
             document.getElementById('pix-copia-cola').value = data.qr_code_copia_cola;
             document.getElementById('btn-copiar-pix').innerText = "📋 Copiar Código Pix";
@@ -3833,12 +3831,11 @@ async function gerarEPagarPix(valorEspecifico = null) {
             fecharModalCheckout();
             iniciarMonitoramentoVisualPix();
 
-            // 5. Liga o Sonar: Checa a cada 5 segundos se o Webhook deu baixa no pagamento
+            // 4. Liga o Sonar a cada 5 segundos
             if (verificadorPix) clearInterval(verificadorPix);
             verificadorPix = setInterval(() => checarStatusPagamento(data.transacao_id), 5000);
-
         } else {
-            alert("⚠️ Não foi possível gerar o Pix. Selecione outra forma de pagamento.");
+            alert(`⚠️ ${data.erro || "Não foi possível gerar o Pix. Selecione outra forma de pagamento."}`);
             btn.disabled = false;
             atualizarBotaoCTA();
         }
@@ -3940,6 +3937,7 @@ async function checarStatusPagamento(transacaoId, encerrarSeNaoPago = false) {
             setTimeout(() => {
                 if (modalPix) modalPix.style.display = 'none';
                 ignorandoSyncAposCompra = true;
+                cupomAtivo = null;
                 carrinho = [];
                 atualizarBarraCarrinho();
 
@@ -5604,14 +5602,13 @@ function confirmarEscolhasCombo(isResgate = false) {
     }
 
     const valorComplementos = escolhasAtuais.reduce((soma, e) => soma + (Number(e.preco) * e.quantidade), 0);
-    let precoFinal = precoBase + valorComplementos;
+    let precoFinal = Number((precoBase + valorComplementos).toFixed(2));
 
     let pontosUsados = 0;
     let pontosGanhos = 0;
 
     if (isResgate) {
-        precoFinal = Number(produtoEmSelecao.resgate_dinheiro) || 0; 
-        precoFinal += valorComplementos; 
+        precoFinal = Number(((Number(produtoEmSelecao.resgate_dinheiro) || 0) + valorComplementos).toFixed(2));
         pontosUsados = Number(produtoEmSelecao.pontos_resgate) || 0;
         nomeFinal = "🎁 [RESGATE] " + nomeFinal;
     } else {
@@ -5741,14 +5738,43 @@ async function carregarModuloPecaDeNovo() {
         }
 
         if (prodOriginal && !prodOriginal._esgotadoHoje) {
+            let precoBaseAtual = Number(prodOriginal.preco) || 0;
+            if (isPromocaoAtivaAgora(prodOriginal)) {
+                if (prodOriginal.tipo_promocao === 'porcentagem') precoBaseAtual -= precoBaseAtual * (Number(prodOriginal.valor_promocao) / 100);
+                else if (prodOriginal.tipo_promocao === 'fixo') precoBaseAtual -= Number(prodOriginal.valor_promocao);
+                if (precoBaseAtual < 0) precoBaseAtual = 0;
+            }
+
+            let somaAdicAtual = 0;
+            const escolhasAtualizadas = Array.isArray(item.escolhas) ? item.escolhas.map(esc => {
+                const gId = esc.grupoId ? Number(esc.grupoId) : (esc.secaoId ? Number(String(esc.secaoId).split('_')[2]) : null);
+                const grupo = gruposGlobais.find(g => Number(g.id) === gId);
+                let precoOpt = Number(esc.preco) || 0;
+                if (grupo && Array.isArray(grupo.itens)) {
+                    const opt = grupo.itens.find(o => String(o.nome || '').trim().toLowerCase() === String(esc.nome || '').replace(/\\'/g, "'").trim().toLowerCase());
+                    if (opt) {
+                        const temPromoOpt = opt.em_promocao === true && opt.preco_promocional !== undefined && opt.preco_promocional !== null && !isNaN(Number(opt.preco_promocional));
+                        precoOpt = temPromoOpt ? Number(opt.preco_promocional) : (Number(opt.preco) || 0);
+                    }
+                }
+                const qtdEsc = Math.max(1, parseInt(esc.quantidade) || 1);
+                somaAdicAtual += precoOpt * qtdEsc;
+                return { ...esc, preco: precoOpt, quantidade: qtdEsc };
+            }) : [];
+
+            let precoAtualizado = Number((precoBaseAtual + somaAdicAtual).toFixed(2));
+            if (escolhasAtualizadas.length === 0 && nomeLimpo.includes('(') && Number(item.preco) > precoAtualizado) {
+                precoAtualizado = Number(Number(item.preco).toFixed(2));
+            }
+
             itensDisponiveisHoje.push({
                 nomeExibicao: nomeLimpo,
-                preco: Number(item.preco) || Number(prodOriginal.preco),
+                preco: precoAtualizado,
                 custo_unitario: Number(item.custo_unitario) || 0,
                 insumos: item.insumos || [],
                 pontosGanhos: Number(prodOriginal.pontos_ganhos) || 0,
                 produtoId: prodOriginal.id,
-                escolhas: item.escolhas || []
+                escolhas: escolhasAtualizadas
             });
         }
     });
