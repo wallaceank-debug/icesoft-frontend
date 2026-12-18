@@ -50,6 +50,30 @@
         }
 
         /* =========================================================
+           FAIXA SUTIL DE FRETE GRÁTIS NO TOPO
+        ========================================================= */
+        .faixa-frete-gratis {
+            background: linear-gradient(90deg, #ecfdf5 0%, #d1fae5 50%, #ecfdf5 100%);
+            border-bottom: 1px solid #a7f3d0;
+            color: #065f46;
+            padding: 8px 14px;
+            text-align: center;
+            font-size: 0.82rem;
+            font-weight: 600;
+            line-height: 1.3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            letter-spacing: -0.01em;
+        }
+
+        .faixa-frete-gratis strong {
+            color: #047857;
+            font-weight: 800;
+        }
+
+        /* =========================================================
            HEADER DA LOJA E BUSCA INTELIGENTE
         ========================================================= */
         .app-header-moderno {
@@ -929,6 +953,16 @@
             color: #ffffff !important;
             border-color: #6ee7b7 !important;
         }
+
+        body.tema-black-friday .faixa-frete-gratis {
+            background: linear-gradient(90deg, #0d231c 0%, #133529 50%, #0d231c 100%) !important;
+            border-bottom: 1px solid rgba(52, 211, 153, 0.35) !important;
+            color: #a7f3d0 !important;
+        }
+
+        body.tema-black-friday .faixa-frete-gratis strong {
+            color: #34d399 !important;
+        }
     </style>
    
     <!-- Meta Pixel Code -->
@@ -975,6 +1009,11 @@ TODO ANO QUANDO FOR BLACK FRIDAY É SÓ SUBSTITUIR O <BODY> POR ESSE CODIGO ABAI
          ========================================== -->
     <div id="aba-cardapio" class="aba-conteudo ativa" style="padding-bottom: 170px;">
         
+        <!-- Faixa Sutil de Frete Grátis -->
+        <div class="faixa-frete-gratis" role="status">
+            <span>🛵 Peça agora com <strong>Entrega GRÁTIS</strong> em Quatis</span>
+        </div>
+
         <!-- Header Contemporâneo -->
         <header class="app-header-moderno">
             <div style="display: flex; align-items: center; justify-content: space-between; max-width: 600px; margin: 0 auto; gap: 10px;">
