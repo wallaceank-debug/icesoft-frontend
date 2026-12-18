@@ -2192,7 +2192,7 @@ function fecharTelaRastreio() {
 
 async function carregarConfiguracoesLoja() {
     try {
-        const res = await fetch(`${API_URL}/configuracoes`);
+        const res = await fetch(`${API_URL}/configuracoes`, { cache: 'no-store' });
         const configs = await res.json();
         
         if (configs.cor_primaria) document.documentElement.style.setProperty('--cor-primaria', configs.cor_primaria);
@@ -2231,67 +2231,19 @@ async function carregarConfiguracoesLoja() {
             WHATSAPP_LOJA_AJUDA = String(configs.whatsapp_ajuda).replace(/\D/g, '');
         }
 
-        const status = configs.status_delivery || 'aberto';
-        // 🐛 CORREÇÃO: ID correto que está no HTML
-        const statusText = document.getElementById('indicador-status-loja'); 
-        
-        if (status === 'fechado') {
-            lojaAberta = false;
-            let textoAbertura = "em breve";
-            
-            try {
-                const horarios = JSON.parse(configs.horarios_funcionamento_auto);
-                const diasSemana = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-                const hoje = new Date();
-                const diaAtual = hoje.getDay(); 
-                const horaAtual = hoje.getHours() * 60 + hoje.getMinutes();
-
-                if (horarios[diaAtual] && horarios[diaAtual].ativo && horarios[diaAtual].abre) {
-                    const [h, m] = horarios[diaAtual].abre.split(':').map(Number);
-                    if (horaAtual < (h * 60 + m)) textoAbertura = `hoje às ${horarios[diaAtual].abre}`;
-                }
-                
-                if (textoAbertura === "em breve") {
-                    for (let i = 1; i <= 6; i++) {
-                        let proximoDia = (diaAtual + i) % 7;
-                        if (horarios[proximoDia] && horarios[proximoDia].ativo) {
-                            const nomeDia = (i === 1) ? "Amanhã" : diasSemana[proximoDia];
-                            textoAbertura = `${nomeDia} às ${horarios[proximoDia].abre}`;
-                            break;
-                        }
-                    }
-                }
-            } catch(e) {}
-
-            // 🛡️ TRAVA DE SEGURANÇA
-            if (statusText) {
-                statusText.innerText = `🔴 Estamos fechados, abre ${textoAbertura}`;
-                statusText.style.color = "#f44336"; 
-            }
-            
-            const telaPreta = document.getElementById('overlay-loja-fechada');
-            if (telaPreta) telaPreta.style.display = 'none';
-
-            // ⏱️ Oculta o tempo de entrega se a loja estiver fechada
-            const indicadorTempo = document.getElementById('indicador-tempo-entrega');
-            if (indicadorTempo) indicadorTempo.style.display = 'none';
-
-        } else {
-            lojaAberta = true;
-            if (statusText) {
-                statusText.innerText = "🟢 Recebendo pedidos";
-                statusText.style.color = "#25D366"; 
-            }
-            
-            // ⏱️ Exibe o tempo de entrega em tempo real sincronizado com a Gestão!
-            const indicadorTempo = document.getElementById('indicador-tempo-entrega');
-            if (indicadorTempo) {
-                indicadorTempo.innerHTML = `⏱️ Tempo de Entrega: ~ ${configs.tempo_entrega || 45} min`;
-                indicadorTempo.style.display = 'flex';
-            }
+        // ⏱️ Prepara o texto do tempo de entrega (só aparece depois que o status oficial confirmar que está aberto)
+        const indicadorTempo = document.getElementById('indicador-tempo-entrega');
+        if (indicadorTempo) {
+            indicadorTempo.innerHTML = `⏱️ Tempo de Entrega: ~ ${configs.tempo_entrega || 45} min`;
         }
 
-    } catch (e) { console.error("Erro configurações:", e); }
+        // ✅ Valida o horário imediatamente em uma única fonte oficial, sem piscar "fechado"
+        await verificarSeLojaEstaAberta(configs);
+
+    } catch (e) {
+        console.error("Erro configurações:", e);
+        setTimeout(() => verificarSeLojaEstaAberta(), 3000);
+    }
 }
 
 // 3. DESTAQUES DA CASA (ESCOLHIDOS NA GESTÃO)
@@ -3193,25 +3145,26 @@ function irParaCheckout() {
 let isLojaAbertaGlobal = true;
 let mensagemFechadaGlobal = "Estamos fechados no momento.";
 
-// Inicia a vigilância assim que o cardápio carrega
-setTimeout(iniciarVerificacaoHorario, 500);
+// Vigilância contínua a cada 1 minuto (a 1ª checagem já roda imediatamente no carregamento das configurações)
+setInterval(() => verificarSeLojaEstaAberta(), 60000);
 
-async function iniciarVerificacaoHorario() {
-    await verificarSeLojaEstaAberta();
-    // O sistema fica checando silenciosamente a cada 1 minuto (60000 ms)
-    setInterval(verificarSeLojaEstaAberta, 60000); 
-}
-
-async function verificarSeLojaEstaAberta() {
+async function verificarSeLojaEstaAberta(configsJaCarregadas = null) {
     try {
-        const [resStatus, resConfig] = await Promise.all([
-            fetch(`${API_URL}/loja/status`),
-            fetch(`${API_URL}/configuracoes`)
-        ]);
-        
-        const statusData = await resStatus.json();
-        const configData = await resConfig.json();
-        
+        let statusData;
+        let configData = configsJaCarregadas;
+
+        if (configData) {
+            const resStatus = await fetch(`${API_URL}/loja/status`, { cache: 'no-store' });
+            statusData = await resStatus.json();
+        } else {
+            const [resStatus, resConfig] = await Promise.all([
+                fetch(`${API_URL}/loja/status`, { cache: 'no-store' }),
+                fetch(`${API_URL}/configuracoes`, { cache: 'no-store' })
+            ]);
+            statusData = await resStatus.json();
+            configData = await resConfig.json();
+        }
+
         // 1. CHECA A TRAVA MANUAL DE EMERGÊNCIA (Botão do PDV)
         if (statusData.status === 'fechado') {
             bloquearLoja("Pausamos os pedidos momentaneamente. Voltamos em breve!");
@@ -3220,7 +3173,7 @@ async function verificarSeLojaEstaAberta() {
 
         // 2. CHECA A ESCALA AUTOMÁTICA
         if (!configData.horarios_funcionamento_auto) {
-            liberarLoja(); 
+            liberarLoja();
             return;
         }
 
@@ -3239,7 +3192,7 @@ async function verificarSeLojaEstaAberta() {
         const horaAtual = agora.getHours() * 60 + agora.getMinutes();
         const [hAbre, mAbre] = configHoje.abre.split(':').map(Number);
         const [hFecha, mFecha] = configHoje.fecha.split(':').map(Number);
-        
+
         const minutosAbre = hAbre * 60 + mAbre;
         const minutosFecha = hFecha * 60 + mFecha;
 
@@ -3263,12 +3216,14 @@ async function verificarSeLojaEstaAberta() {
             bloquearLoja(`Estamos fechados! Nosso horário hoje é das ${configHoje.abre} às ${configHoje.fecha}.`);
         }
 
-    } catch(e) {
-        console.log("Falha ao verificar horário, mantendo aberto por segurança:", e);
+    } catch (e) {
+        console.log("Falha ao verificar horário, tentando novamente em 5s:", e);
+        setTimeout(() => verificarSeLojaEstaAberta(), 5000);
     }
 }
 
 function bloquearLoja(mensagem) {
+    lojaAberta = false;
     isLojaAbertaGlobal = false;
     mensagemFechadaGlobal = mensagem;
 
@@ -3283,6 +3238,7 @@ function bloquearLoja(mensagem) {
 }
 
 function liberarLoja() {
+    lojaAberta = true;
     isLojaAbertaGlobal = true;
 
     const indicador = document.getElementById('indicador-status-loja');
