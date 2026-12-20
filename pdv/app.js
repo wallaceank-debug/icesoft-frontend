@@ -21,6 +21,7 @@ window.onload = async () => {
     await carregarDadosIniciais();
     await carregarStatusLoja();
     atualizarBadgeMesasGlobal();
+    carregarPedidosEmEspera();
 };
 
 async function carregarDadosIniciais() {
@@ -1035,6 +1036,20 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault(); 
         abrirModalCheckout();
     }
+    if (e.key === 'F9') {
+        e.preventDefault();
+        guardarPedidoEmEspera();
+    }
+    if (e.key === 'F8') {
+        e.preventDefault();
+        abrirModalPedidosEspera();
+    }
+    if (e.key === 'Escape') {
+        const modalEspera = document.getElementById('modal-pedidos-espera');
+        if (modalEspera && modalEspera.style.display === 'flex') {
+            fecharModalPedidosEspera();
+        }
+    }
     if (e.key === 'Enter' && document.getElementById('modal-checkout').style.display === 'flex') {
         finalizarVendaPDV(); 
     }
@@ -2043,4 +2058,204 @@ function confirmarEscolhasCombo() {
 
     adicionarAoCarrinho(nomeBase, listaAdicionais, precoFinal, custoTotalFicha, insumosConsolidados);
     fecharModalOpcoes();
+}
+
+// ==========================================
+// ⏸️ MÓDULO DE PEDIDOS EM ESPERA (FILA RÁPIDA)
+// ==========================================
+const CHAVE_PEDIDOS_ESPERA = 'icesoft_pdv_pedidos_espera';
+let pedidosEmEspera = [];
+
+function escaparHtmlPDV(texto) {
+    return String(texto || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function carregarPedidosEmEspera() {
+    try {
+        const salvo = localStorage.getItem(CHAVE_PEDIDOS_ESPERA);
+        pedidosEmEspera = salvo ? JSON.parse(salvo) : [];
+        if (!Array.isArray(pedidosEmEspera)) pedidosEmEspera = [];
+    } catch (e) {
+        pedidosEmEspera = [];
+    }
+    atualizarBadgePedidosEspera();
+}
+
+function salvarPedidosEmEspera() {
+    localStorage.setItem(CHAVE_PEDIDOS_ESPERA, JSON.stringify(pedidosEmEspera));
+    atualizarBadgePedidosEspera();
+}
+
+function atualizarBadgePedidosEspera() {
+    const badge = document.getElementById('badge-pedidos-espera');
+    const btn = document.getElementById('btn-abrir-espera');
+    if (!badge || !btn) return;
+
+    badge.innerText = pedidosEmEspera.length;
+    if (pedidosEmEspera.length > 0) {
+        btn.style.background = '#e65100';
+        badge.style.background = 'white';
+        badge.style.color = '#e65100';
+    } else {
+        btn.style.background = '#022344';
+        badge.style.background = 'rgba(255,255,255,0.2)';
+        badge.style.color = 'white';
+    }
+}
+
+function guardarPedidoEmEspera(nomeAutomatico = null) {
+    if (carrinho.length === 0) {
+        return mostrarAvisoFlutuante("⚠️ O carrinho está vazio!", "#FF9800");
+    }
+
+    let identificacao = nomeAutomatico;
+    if (identificacao === null) {
+        identificacao = prompt(
+            "⏸️ GUARDAR PEDIDO EM ESPERA\n\nDigite um nome ou referência rápida (Ex: Maria, Camisa azul)\n(Ou aperte OK em branco para salvar automaticamente):"
+        );
+        if (identificacao === null) return; // Operador cancelou
+    }
+
+    const numeroPadrao = pedidosEmEspera.length + 1;
+    const nomeFinal = identificacao.trim() || `Espera #${numeroPadrao}`;
+    const horaAtual = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+    const pedidoPausado = {
+        id: Date.now(),
+        identificacao: nomeFinal,
+        hora: horaAtual,
+        itens: JSON.parse(JSON.stringify(carrinho)),
+        desconto: descontoGlobal,
+        acrescimo: acrescimoGlobal,
+        total: totalFinalGlobal
+    };
+
+    pedidosEmEspera.unshift(pedidoPausado);
+    salvarPedidosEmEspera();
+
+    // Limpa o caixa atual para atender o próximo cliente na hora
+    carrinho = [];
+    descontoGlobal = 0;
+    acrescimoGlobal = 0;
+    renderizarCarrinho();
+
+    mostrarAvisoFlutuante(`⏸️ Pedido "${nomeFinal}" guardado na espera!`, "#ff9800");
+}
+
+function abrirModalPedidosEspera() {
+    renderizarListaPedidosEspera();
+    document.getElementById('modal-pedidos-espera').style.display = 'flex';
+}
+
+function fecharModalPedidosEspera() {
+    document.getElementById('modal-pedidos-espera').style.display = 'none';
+}
+
+function renderizarListaPedidosEspera() {
+    const container = document.getElementById('lista-pedidos-espera');
+    if (!container) return;
+
+    if (pedidosEmEspera.length === 0) {
+        container.innerHTML = `
+            <div style="text-align: center; padding: 35px 15px; color: #888;">
+                <div style="font-size: 2rem; margin-bottom: 8px;">📋</div>
+                <strong>Nenhum pedido em espera no momento.</strong>
+                <p style="font-size: 0.85rem; margin-top: 6px;">Use o botão <strong>Guardar (F9)</strong> quando precisar pausar uma venda para atender outro cliente.</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = pedidosEmEspera.map(p => {
+        const qtdItens = (p.itens || []).reduce((soma, it) => soma + (Number(it.qtd) || 1), 0);
+        const resumoItens = (p.itens || [])
+            .map(it => `${it.qtd}x ${escaparHtmlPDV(it.nomeBase)}`)
+            .join(', ');
+
+        return `
+            <div style="border: 1px solid #ffe082; background: #fffdf5; border-radius: 10px; padding: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                <div style="flex: 1; min-width: 0;">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
+                        <strong style="color: #022344; font-size: 1.05rem;">${escaparHtmlPDV(p.identificacao)}</strong>
+                        <span style="background: #ffe082; color: #7a4f01; font-size: 0.75rem; font-weight: 700; padding: 2px 7px; border-radius: 10px;">🕒 ${p.hora}</span>
+                        <span style="color: #666; font-size: 0.8rem;">(${qtdItens} ${qtdItens === 1 ? 'item' : 'itens'})</span>
+                    </div>
+                    <div style="font-size: 0.85rem; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px;" title="${resumoItens}">
+                        ${resumoItens}
+                    </div>
+                    <div style="color: #e91e63; font-weight: 800; font-size: 1.05rem;">
+                        R$ ${Number(p.total || 0).toFixed(2).replace('.', ',')}
+                    </div>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;">
+                    <button onclick="retomarPedidoEspera(${p.id})" style="background: #25D366; color: white; border: none; padding: 9px 14px; border-radius: 7px; font-weight: 700; cursor: pointer; font-size: 0.9rem;">
+                        ▶️ Retomar
+                    </button>
+                    <button onclick="excluirPedidoEspera(${p.id})" style="background: white; color: #f44336; border: 1px solid #ffcdd2; padding: 6px 10px; border-radius: 7px; font-weight: 600; cursor: pointer; font-size: 0.8rem;">
+                        🗑️ Descartar
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function retomarPedidoEspera(id) {
+    const index = pedidosEmEspera.findIndex(p => p.id === id);
+    if (index === -1) return;
+
+    // 🛡️ Proteção: se já existir outro pedido sendo montado no caixa, oferece guardar antes
+    if (carrinho.length > 0) {
+        const querGuardarAtual = confirm(
+            "⚠️ Já existe um pedido em andamento no carrinho.\n\nDeseja GUARDAR o pedido atual na lista de espera antes de retomar este?"
+        );
+        if (!querGuardarAtual) return;
+        guardarPedidoEmEspera(`Pausado (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`);
+    }
+
+    // Reencontra o índice caso o pedido atual tenha entrado no topo da lista
+    const indexAtualizado = pedidosEmEspera.findIndex(p => p.id === id);
+    if (indexAtualizado === -1) return;
+
+    const [pedido] = pedidosEmEspera.splice(indexAtualizado, 1);
+    salvarPedidosEmEspera();
+
+    carrinho = JSON.parse(JSON.stringify(pedido.itens || []));
+    descontoGlobal = Number(pedido.desconto) || 0;
+    acrescimoGlobal = Number(pedido.acrescimo) || 0;
+
+    fecharModalPedidosEspera();
+    renderizarCarrinho();
+
+    // 📦 Checagem rápida de estoque para evitar vender algo que esgotou enquanto estava pausado
+    const alertasEstoque = [];
+    carrinho.forEach(item => {
+        if (!item.produtoId) return;
+        const prodAtual = produtosDaNuvem.find(p => Number(p.id) === Number(item.produtoId));
+        if (!prodAtual) {
+            alertasEstoque.push(`• ${item.nomeBase} (esgotado ou desativado)`);
+        } else if (prodAtual.controlar_estoque === true && Number(item.qtd) > Number(prodAtual.estoque || 0)) {
+            alertasEstoque.push(`• ${item.nomeBase} (pedido tem ${item.qtd}, mas restam ${prodAtual.estoque} no estoque)`);
+        }
+    });
+
+    if (alertasEstoque.length > 0) {
+        alert(`⚠️ Atenção ao estoque dos itens retomados:\n\n${alertasEstoque.join('\n')}`);
+    }
+
+    mostrarAvisoFlutuante(`▶️ Pedido "${pedido.identificacao}" retomado no caixa!`, "#25D366");
+}
+
+function excluirPedidoEspera(id) {
+    const pedido = pedidosEmEspera.find(p => p.id === id);
+    if (!pedido) return;
+    if (!confirm(`Deseja descartar o pedido "${pedido.identificacao}" da lista de espera?`)) return;
+
+    pedidosEmEspera = pedidosEmEspera.filter(p => p.id !== id);
+    salvarPedidosEmEspera();
+    renderizarListaPedidosEspera();
 }
